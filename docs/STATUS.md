@@ -1,5 +1,10 @@
 # 모두(Modu) — 개발 현황 STATUS.md
 
+## 2026-12-08 공통 백엔드 적용 기록 수신
+
+PC에서 관리형 DB migration과 공통 Edge 배포·선택 QA 4계정/3신규행 실제 API 검증을 마쳤다. 대표 승인 범위에서 Codex가 SQL 작성/영향 검토/적용을 통합 담당했다. 갱신 계약·단계 오더·[검증 기록](verification-managed-core-2026-12-08.md)을 이 저장소에 문서로 배치했다. 앱 제품 코드는 변경하지 않았고 이번 모바일 build/Playwright는 실행하지 않았다. 실제 앱 화면의 서버 전환과 PC↔앱 화면 왕복은 미완료다. 아래 최종 앱 코드/검증 수는 과거 결과다.
+
+
 > 최종 업데이트: 2026-11-10 (PC 공유 데이터 마무리·실제 적재/로고 연결)
 > 빌드: ✅ `npm run build` 성공 · lint 4종(pricing·copy·brand·seller-first) 통과  
 > 테스트: Playwright **839 passed, 1 skipped** · 운영 공개49검사 통과, 테스트 외부 API 실호출0

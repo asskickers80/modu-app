@@ -7,6 +7,16 @@
 
 ## 모두 (modu) — 리테일 생태계 슈퍼앱
 
+### 공통 백엔드 적용 수신 (2026-12-08)
+
+- 대표의 '통합해서 담당해' 승인으로 공통 SQL/DB 적용은 Codex가 통합 담당한다. 과거 앱 단일 SQL·대표 실행 전용 규칙을 이 승인 범위에 재적용하지 않는다.
+- PC 기준 코드 `d79a23c` (`codex/pc-app-parity`). 관리형 migration `20261208021853 managed_listing_core_v1`, 공통 Edge `listings-core` ACTIVE v1 실제 적용·QA 4계정/신규 3행 검증 완료. PC 단위263/관련브라우저11/static 성공; 모바일 테스트 수로 해석하지 않는다.
+- 기존 매물1,580건은 ID/updated_at 지문 보존, 기존 Auth/프로필 ID/created_at 지문 보존. 새 관리행은 타인조회/직접수정·위조/권한회수 후 요청 재전송 차단 확인.
+- 앱 코드와 E1/E1p/E1b는 이번에 변경하지 않았다. 다음 조각은 서버 endpoint·폼 DTO·동의·revision·안정 요청ID와 공개 재조회 연결 및 PC↔앱 실제 화면 왕복이다. 기존 quiet/Storage/Realtime/완성 기능을 보존한다.
+- 현재 UI는 기존 개발 어댑터, legacy 자료 자동귀속·전역 보안·직원통제·인트라넷은 미완료. [실제 검증](docs/verification-managed-core-2026-12-08.md)과 갱신 계약을 읽고 차이를 먼저 확인한다. 파일 전달과 실행 중 Claude의 읽음/구현을 구분한다.
+
+
+
 ### 공통 개발 기준 수신 (2026-11-24)
 
 - 대표 요청의 [웹 기준 모바일 통합 오더](docs/ORDER-web-mobile-unification-v1.md)를 전달 사본으로 배치하고 `CLAUDE.md`에서 먼저 읽도록 연결했다. 공통 기준 원천은 PC 확정분이며 모바일 고유 조작·완성 기능·공개 마스킹은 보존한다.

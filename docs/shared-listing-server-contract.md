@@ -9,7 +9,11 @@
 - `api/_listingPublic.js`: 공개 응답 전용 DTO. 본인 편집 응답과 분리한다.
 - `src/lib/listingServerTransport.js`: 웹·앱 공용 전송 인터페이스. 오류·취소·시간초과에 직접 REST/익명 접근으로 자동 전환하지 않는다.
 
-**운영 승인 저장소는 미연결이다.** 기본 진입점은 `503 CUTOVER_REQUIRED`이고 Auth·환경값·DB에 접근하기 전에 닫힌다. HTTP 본문/헤더/브라우저 설정/환경변수 하나로 열 수 없다. 현재 개발 UI는 이전 개발 어댑터를 유지한다. 새 서버 모드를 자동 선택하거나 실패 후 구형 경로로 바꾸지 않는다. 실제 DB 권한 전환·서버 배포·모바일 반영 완료가 아니다.
+**2026-12-08: 실제 관리형 DB와 연결됐다.** `api/_listingGateway.js`는 요청마다 지정 프로젝트의 `public.modu_listings_v1(jsonb)` capability에서 실제 설치/ACL/RLS/trigger를 확인하고, 현재 JWT의 RPC client와 `getUser` 검증을 사용한다. `api/_listingRpcBackend.js`는 actorId를 RPC 본문에 보내지 않는다. DB도 auth.uid·현재 세션·활성 binding을 독립 검증한다. 설정 누락/잘못된 프로젝트/설치 drift는 fail closed이며 `MODU_LISTING_RPC_DISABLED=1`은 차단 전용이다. 단일 환경값이나 요청값으로 capability를 만들 수 없다.
+
+공통 Edge 진입점은 `https://edcqvmgqskeoegpqxlzy.supabase.co/functions/v1/listings-core` (ACTIVE v1)이다. 같은 JS gateway/서비스/투영을 배포한다. gateway `verify_jwt:false`는 공개 조회와 본문 자체 Auth 검증을 위한 함수별 설정이며 전역 Auth 완화가 아니다. 보호 작업은 Auth getUser와 DB 세션 검증을 모두 거친다. 클라이언트 endpoint는 앱 설정의 고정 URL + trustedOrigins로만 지정한다. 전송기는 정확한 이 Edge 경로와 기존 `/api/listings`만 허용한다.
+
+현재 웹·앱 UI는 이전 개발 어댑터를 유지한다. 신규 경로의 실제 계정/API 검증과 전체 화면 전환은 구분한다. 운영 프런트엔드 재배포나 기존 1,580건 일괄 귀속은 실행하지 않았다. [실제 적용·검증](verification-managed-core-2026-12-08.md)을 참조한다.
 
 ## HTTP 요청과 응답
 
@@ -50,13 +54,17 @@ listingId/requestId는 UUID이며 wire에서는 소문자로 정규화한다. up
 
 quiet, 누락·비공개 상호 설정에서는 자유 제목/소개/사진/정확 위치를 생략하고 허용된 지역·분류로 구조 제목을 만든다. 소유주 제목은 항상 구조 정보로 만들어 현 임차인 상호를 쓰지 않는다. 소개는 숨김·명시 빈 수정문 우선순위를 지키고 알 수 없는 review 선택은 숨긴다. 사진은 실제 Modu Apps/listings Storage 경로와 raster 확장자·그룹별 공개 설정을 확인한다. 정확 위치는 명시 공개/지도 동의와 정상 좌표가 있을 때만 도로명·지번 번호까지만 반환한다. client도 반환 키/문자열/enum/사진 URL을 검증한다.
 
+현재 DB public_source는 위 DTO가 허용하는 최대 범위보다 좁다. 자유 제목·상호·소개·사진·정확 위치를 DB 단계부터 제외하고, 승인된 열/지역·분류·가격만 투영한다. 상세 공개·업로드 검증이 마련되기 전에 이 제한을 넓히지 않는다.
+
+현재 DB public_source는 위 DTO가 허용하는 최대 범위보다 좁다. 자유 제목·상호·소개·사진·정확 위치를 DB 단계부터 제외하고, 승인된 열/지역·분류·가격만 투영한다. 상세 공개·업로드 검증이 마련되기 전에 이 제한을 넓히지 않는다.
+
 문자열의 흔한 전화·이메일·URL/markup는 생략하지만 이 필터가 일반적인 개인정보 검수나 사진 내용 검증을 대신하지 않는다. 공개 승인/업로드 소유·자료 권리 확인은 아래 신뢰 backend의 조건이다. 기존 Storage 공개 URL 자체의 권한은 이 API로 바뀌지 않는다. Realtime은 원본 행을 DTO에 병합하지 않고 안전한 재조회 신호로 전환해야 한다.
 
-## 모바일 담당자에게 요청하는 DB 영향 검토
+## 관리형 DB 적용 및 모바일 영향 검토
 
-[공유 접근 전환](shared-access-cutover.md)의 단일 SQL/대표 실행 절차를 유지한다. 이번 문서는 실행 SQL이 아니다. 현재 DB에는 승인 소유권/공통 listings API RPC가 확인되지 않았고 allow_all 아래 과거 user_id는 승인 근거가 아니다. modu_test·ACL 백업을 운영 권한 원장으로 전용하지 않는다.
+대표의 최신 '통합해서 담당해' 승인으로 공통 SQL 작성·영향 검토·적용은 Codex가 담당한다. 과거 앱 단일 작성/대표 직접 실행 대기를 이 범위에 재도입하지 않는다. 검토 원본은 PC `docs/sql/shared-listing-managed-v1.sql`이며 실제 migration은 `20261208021853 managed_listing_core_v1`이다. private `modu_listing_core`의 bindings/receipts/audit/write_context는 원장 대신 운영 메타데이터만 둔다. 신규 관리행에 한정해 restrictive SELECT·쓰기 guard를 적용했다. 기존 legacy allow_all·미귀속 행은 보존한다. 과거 user_id를 자동 승인하지 않으며 modu_test·ACL 백업을 운영 권한 원장으로 전용하지 않는다.
 
-새 backend의 호출 계약은 `execute({actorId,command})`다. 담당자는 아래를 한 원자적 저장 경계로 구현할 DB/RPC·권한 전환안을 제시한다. 설치되지 않은 RPC 이름을 PC가 추측해 호출하지 않는다.
+새 backend의 서버 내부 호출 계약은 `execute({actorId,command})`이며 DB에는 command만 보낸다. 아래 불변식을 구현했다. 전체 기존 자료 전환과 모바일 화면 반영은 후속 검토 대상이다.
 
 1. 기존 listings를 참조하는 검증된 계정 소유권/활성·공개 승인과 서버가 생성한 신규 소유권. 기존 행 귀속의 승인 근거·불명확 행 보존 방법.
 2. 현재 자격/소유권 재확인 → actor+requestId와 정규화 명령의 충돌 검사 → revision 검사 → 쓰기·새 revision·receipt·감사의 원자적 확정. **동일 요청 receipt 재조회도 현재 권한 철회·대상 삭제 상태를 먼저 검사한다.**
@@ -64,10 +72,10 @@ quiet, 누락·비공개 상호 설정에서는 자유 제목/소개/사진/정�
 4. 본인 관리와 승인 공개 자료 조회를 분리하고 공개 필터/정렬/페이지 경계를 승인 자료에만 적용한다. 단순 raw listings status 필터를 승인 원장으로 사용하지 않는다.
 5. 직원 자격/권한은 향후 별도 서버 관리 구조. 회원6역할/metadata로 승격하지 않는다. 감사에는 행위자/대상/행위·사유/서버 시각/요청/결과를 기록하되 비밀번호·토큰·전체 개인정보는 복제하지 않는다.
 6. 기존 앱 직접 접근·로그인 기기 병합·공개 뷰/Realtime·사진 Storage·DM/매출/알림에 미치는 영향과 호환 배포 순서, 권한 전환 실패 시 닫힌 상태 유지 방법. 기존 계정·개발 자료 삭제/재배분은 이 요청에 포함하지 않는다.
-7. 검토된 구현 연결 뒤 실제 anon/A/B/C JWT와 양쪽 화면에서 본인 성공·타인 거부·동일 요청·철회·공개 마스킹·사진·재연결을 확인한다. 그때만 기본 pending backend를 교체한다.
+7. 검토된 구현 연결 뒤 실제 anon/A/B/C JWT와 양쪽 화면에서 본인 성공·타인 거부·동일 요청·철회·공개 마스킹·사진·재연결을 확인한다. 현재 선택 QA 계정의 API 검증은 완료했고, 양쪽 실제 화면·사진·Realtime 재연결은 다음 전환 수용 검사다.
 
 ## 검증 범위
 
-신규 단위/실제 loopback HTTP·브라우저 검사는 모의 서명 인증과 메모리 승인 저장소를 사용한다. PC·모바일 역할 클라이언트의 동일 ID 생성/수정/재조회, 권한 철회, 재시도/revision, 공개 마스킹, 전송 취소/시간초과, 로컬 실제 pending API를 확인한다. 실제 Supabase 인증·DB 쓰기·RLS 격리·모바일 배포 왕복 완료를 뜻하지 않는다. 실행 수와 증거는 work-status에 기록한다.
+로컬 단위/loopback HTTP·브라우저 회귀 검사는 모의 서명 인증과 메모리 승인 저장소 또는 명시 disable 상태를 사용한다. PC·모바일 역할 클라이언트의 동일 ID 생성/수정/재조회, 권한 철회, 재시도/revision, 공개 마스킹, 전송 취소/시간초과, 로컬 실제 pending API를 확인한다. 이 회귀 검사 자체가 실제 Supabase 검증은 아니다. 별도로 2026-12-08 실제 QA 4계정/신규 3행의 Auth·RPC·직접 접근 차단·철회 검증을 완료했다. 모바일 배포/화면 왕복은 미검증이다. 실행 수와 증거는 work-status 및 적용 검증 기록에 남긴다.
 
 인증 구현 근거: [Supabase getUser(jwt)](https://supabase.com/docs/reference/javascript/auth-getuser). 변경 전 [공식 changelog](https://supabase.com/changelog.md)와 현행 문서를 확인했으며 SDK/CLI/스키마를 업그레이드하지 않았다.
