@@ -5,12 +5,12 @@
  * 2. 0건 → "아직 공개된 매물이 없어요" 안내
  */
 import { test, expect } from './fixtures.js'
-import { mockGemini, mockMarketData } from './helpers.js'
+import { mockGemini, mockMarketData, rowsForUrl } from './helpers.js'
 
 const SUPABASE_LISTINGS = 'https://edcqvmgqskeoegpqxlzy.supabase.co/rest/v1/listings*'
 
 const MOCK_LISTING = {
-  id: 'feed-test-id-001',
+  id: '33333333-3333-4333-8333-333333333333',
   shop_name: '피드 테스트 매물',
   address: '서울 마포구 연남동 1-2',
   floor: '1층',
@@ -31,7 +31,7 @@ function mockListings(page, rows) {
       await route.fulfill({
         status: 200,
         contentType: 'application/json',
-        body: JSON.stringify(rows),
+        body: JSON.stringify(rowsForUrl(rows, route.request().url())),
       })
     } else {
       await route.continue()

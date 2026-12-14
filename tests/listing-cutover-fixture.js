@@ -30,21 +30,22 @@ export async function installListingCutoverMock(page, { actorId = TEST_ACTOR, ro
   }))
   const commands = [], writes = [], rawWrites = [], receipts = new Map(), failures = [], pauses = []
   await page.route('**/*', route => ['127.0.0.1', 'localhost'].includes(new URL(route.request().url()).hostname) ? route.fallback() : json(route, []))
-  await page.route('**/api/**', route => json(route, { error: 'Unmocked local API' }, 503))
+  await page.route('**/api/**', route => /\.m?js$/.test(new URL(route.request().url()).pathname) ? route.fallback() : json(route, { error: 'Unmocked local API' }, 503)) // dev 서버의 /api/*.js 소스 모듈은 API가 아니다
   await page.route(RAW, route => {
     const request = route.request(), url = new URL(request.url())
     if (request.method() !== 'GET') { rawWrites.push({ method: request.method(), body: request.postDataJSON() }); return json(route, { code: '42501' }, 403) }
     const id = url.searchParams.get('id')?.replace(/^eq\./, '')
-    const available = legacyRows.filter(row => !id || row.id === id)
+    const type = url.searchParams.get('listing_type')?.replace(/^eq\./, '')
+    const available = legacyRows.filter(row => (!id || row.id === id) && (!type || row.listing_type === type))
     return json(route, id ? available[0] ?? null : available)
   })
-  await page.route('**/api/listings{,?*}', async route => {
+  await page.route('**/functions/v1/listings-core*', async route => {
     const command = copy(route.request().postDataJSON()), requestActor = actorId
     commands.push(command)
     const writing = ['create', 'update', 'status'].includes(command.operation)
     if (writing) writes.push(command)
     const failureIndex = failures.findIndex(item => !item.operation || item.operation === command.operation)
-    const failure = failureIndex < 0 ? null : failures.splice(failureIndex, 1)[0]
+    const failure = failureIndex < 0 ? null : failures[failureIndex].persist ? failures[failureIndex] : failures.splice(failureIndex, 1)[0]
     let status = 200
     let result
     const denied = (code, http = 403) => { status = http; return { ok: false, version: 1, error: { code, message: code } } }
@@ -87,7 +88,8 @@ export async function installListingCutoverMock(page, { actorId = TEST_ACTOR, ro
   return {
     store, commands, writes, rawWrites,
     setActor(id) { actorId = id },
-    failNext({ operation, code = 'BACKEND_UNAVAILABLE', status = 503, afterCommit = false } = {}) { failures.push({ operation, code, status, afterCommit }) },
+    failNext({ operation, code = 'BACKEND_UNAVAILABLE', status = 503, afterCommit = false, persist = false } = {}) { failures.push({ operation, code, status, afterCommit, persist }) },
+    clearFailures() { failures.length = 0 },
     pauseNext(operation) {
       let reach, release
       const reached = new Promise(resolve => { reach = resolve })

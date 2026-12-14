@@ -3,6 +3,7 @@
  * 양도인 홈 골격 재사용 — 내 상가 카드(0/1/3/5 접힘) · 진행 가이드 점등 · 문의 지표(공유 컴포넌트).
  */
 import { test, expect } from './fixtures.js'
+import { rowsForUrl } from './helpers.js'
 
 const SUPABASE = 'https://edcqvmgqskeoegpqxlzy.supabase.co/rest/v1'
 const LISTINGS = `${SUPABASE}/listings*`
@@ -18,7 +19,7 @@ function seed(page) {
 }
 function mockListings(page, rows) {
   return page.route(LISTINGS, r => r.request().method() === 'GET'
-    ? r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(rows) })
+    ? r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(rowsForUrl(rows, r.request().url())) })
     : r.fulfill({ status: 204, body: '' }))
 }
 function mockConvs(page, convs = [], msgs = []) {
@@ -26,7 +27,7 @@ function mockConvs(page, convs = [], msgs = []) {
   page.route(MESSAGES, r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(msgs) }))
 }
 const L = (i, over = {}) => ({
-  id: `L${i}`, listing_type: 'landlord', deal_type: 'lease', status: 'published',
+  id: `0000000${i}-0000-4000-8000-00000000000${i}`, listing_type: 'landlord', deal_type: 'lease', status: 'published',
   address: `서울 마포구 서교동 33${i}`, deposit: '3000', monthly_rent: '200',
   review_choices: {}, image_urls: [], device_id: DEV, created_at: `2026-07-1${i}T00:00:00Z`,
   ...over,
@@ -52,7 +53,7 @@ test.describe('임대인 홈 골격', () => {
     await expect(page.getByTestId('landlord-cards-more')).toHaveCount(0)
     // 카드 탭 → E2L 상세
     await page.getByTestId('landlord-listing-card').click()
-    await expect(page).toHaveURL('/e2l/L1')
+    await expect(page).toHaveURL('/e2l/00000001-0000-4000-8000-000000000001')
   })
 
   test('3건: 카드 3개 + 복수 헤드라인 + 접힘 없음', async ({ page }) => {

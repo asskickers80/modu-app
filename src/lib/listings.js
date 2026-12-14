@@ -1,41 +1,26 @@
 import { supabase, getDeviceId } from './supabase'
-import { isOwnerOf } from './ownership'
+import { listingClient } from './listingClient.js'
 
-/**
- * 수정 모드용 매물 로드 — 조회 + 소유권 검증(user_id 우선, device 폴백). E1·E1p 공유(복제 금지).
- * 반환: { ok, row } 또는 { ok:false, denied } — 호출부가 denied면 상세로 돌려보낸다.
- */
-export async function loadListingForEdit(editId) {
-  if (!editId) return { ok: false }
-  const { data: row, error } = await supabase.from('listings').select('*').eq('id', editId).single()
-  if (error || !row) return { ok: false }
-  const { data: { session } } = await supabase.auth.getSession()
-  if (!isOwnerOf(row, session?.user?.id)) return { ok: false, denied: true }
-  return { ok: true, row }
-}
+// 신규 등록과 관리형 매물의 수정은 공통 서버 API로 보낸다. 기존 개발 자료(레거시)의 수정은 listingClient가
+// 레거시로 확인된 경우에만 기존 방식으로 처리한다. API·인증·네트워크 오류 때문에 직접 저장으로 넘어가지 않는다.
+export const loadListingForEdit = (...args) => listingClient.loadListingForEdit(...args)
 
-/**
- * listings 저장 공통 — 양도인(E1)·임대인(E1p) 공유(복제 금지).
- * 신규는 INSERT(소유권 + status 체계), 수정 모드는 UPDATE(소유권·공개상태 유지).
- * payload에 listing_type을 담아 seller/landlord를 구분한다(seller는 컬럼 default라 생략 가능).
- *
- * 소유권(IDENTITY-MODEL): 생성 시점에 user_id(로그인 사용자)를 함께 스탬프 —
- * isOwnerOf가 처음부터 user_id 우선으로 판정. 비로그인이면 user_id=null, device_id 폴백.
- */
-export async function saveListing({ payload, editingListingId, isDemo }) {
-  // occupancy 등 신설 컬럼이 아직 없어도(콘솔 SQL 전) 저장이 깨지지 않게 — 실패 시 해당 컬럼 제외 재시도
-  // 콘솔 SQL 전이라 아직 없을 수 있는 신설 컬럼 — 저장 실패 시 이들만 빼고 재시도(저장 유지)
-  const OPTIONAL_NEW = [
-    'occupancy', 'latitude', 'longitude', 'show_map', 'terms_agreed_at', 'terms_version',
-    // address-autofill 신설 컬럼 — SQL 실행 전에도 저장이 깨지지 않게
-    'bjd_code', 'postal_code', 'building_name', 'use_approval_date', 'main_purpose', 'autofill',
-    // 기업회원(E1b) 입점 신설 컬럼 — SQL 실행 전에는 이 셋만 빠지고 나머지는 그대로 저장된다
-    'biz_founded', 'biz_solutions', 'biz_settings',
-  ]
-  const doWrite = (row) => editingListingId
+// 조용히 올리기(quiet)는 공통 서버 계약에 없는 열(quiet_*, ai_draft_masked)을 쓴다. 계약에 들어오기 전까지
+// quiet 공개는 기존 직접 저장을 유지한다. 서버 쪽 보안 보완(공개 숨김 적용)이 끝나기 전 관리형으로 옮기지 않는다.
+const isQuiet = payload => payload?.visibility === 'quiet'
+
+// 이후 컬럼 부재 시에도 저장이 깨지지 않게 — 저장 실패 시 이들만 빼고 재시도
+const OPTIONAL_NEW = [
+  'occupancy', 'latitude', 'longitude', 'show_map', 'terms_agreed_at', 'terms_version',
+  'bjd_code', 'postal_code', 'building_name', 'use_approval_date', 'main_purpose', 'autofill',
+  'biz_founded', 'biz_solutions', 'biz_settings',
+]
+
+async function saveQuietDirect({ payload, editingListingId, isDemo, creationId }) {
+  const doWrite = row => editingListingId
     ? supabase.from('listings').update(row).eq('id', editingListingId)
     : supabase.from('listings').insert(row)
-  const attempt = async (row) => {
+  const attempt = async row => {
     let { error } = await doWrite(row)
     if (error && OPTIONAL_NEW.some(k => k in row)) {
       const rest = { ...row }; OPTIONAL_NEW.forEach(k => delete rest[k])
@@ -43,17 +28,25 @@ export async function saveListing({ payload, editingListingId, isDemo }) {
     }
     if (error) throw new Error(error.message)
   }
-
   if (editingListingId) {
     await attempt({ ...payload, updated_at: new Date().toISOString() })
-    return
+    return { id: editingListingId, status: null }
   }
-  // getSession()은 로컬 스토리지 기반(네트워크 없음) — 로그인 사용자 id를 소유권으로 스탬프
   const { data: { session } } = await supabase.auth.getSession()
-  await attempt({
-    ...payload,
-    device_id: getDeviceId(),
-    user_id: session?.user?.id ?? null, // 계정 소유(우선), 비로그인은 null→device 폴백
-    status: isDemo ? 'example' : 'published', // 예시✦ 채움 연습 등록은 마켓 미노출
-  })
+  const id = creationId ?? globalThis.crypto.randomUUID()
+  const status = isDemo ? 'example' : 'published'
+  await attempt({ ...payload, id, device_id: getDeviceId(), user_id: session?.user?.id ?? null, status })
+  return { id, status }
+}
+
+export async function saveListing(args) {
+  if (isQuiet(args?.payload)) return saveQuietDirect(args)
+  return listingClient.saveListing(args)
+}
+
+// 서버 초안(status='draft', 기존 직접 저장 행)으로 시작한 등록이 관리형으로 게시되면 그 초안은 더 이상 쓰이지 않는다.
+// 이어쓰기 카드에 남지 않도록 소프트 삭제한다. 실패해도 게시는 이미 끝났으므로 호출부는 침묵한다.
+export async function retireLegacyDraft(draftId) {
+  if (!draftId) return false
+  try { await listingClient.updateStatus(draftId, 'deleted'); return true } catch (_) { return false }
 }

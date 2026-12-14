@@ -4,7 +4,8 @@
  * c. E2L 내리기/삭제(확인 다이얼로그·소프트)  + D4 수신자 수락 실구현
  */
 import { test, expect } from './fixtures.js'
-import { mockGemini, mockMarketData, agreeListingTerms } from './helpers.js'
+import { mockGemini, mockMarketData, agreeListingTerms, seedSession } from './helpers.js'
+import { installListingCutoverMock, TEST_ACTOR } from './listing-cutover-fixture.js'
 
 const SUPABASE = 'https://edcqvmgqskeoegpqxlzy.supabase.co'
 const LISTINGS = `${SUPABASE}/rest/v1/listings*`
@@ -14,7 +15,7 @@ const STORAGE = `${SUPABASE}/storage/v1/object/**`
 const DEV = 'shell-dev'
 
 const ROW = {
-  id: 'sh-1', listing_type: 'landlord', deal_type: 'lease', status: 'published',
+  id: '8e3b6689-6896-4448-a883-c7bab3b0459f', listing_type: 'landlord', deal_type: 'lease', status: 'published',
   address: '서울 마포구 서교동 400', floor: '1층', area: '40', deposit: '3000', monthly_rent: '200',
   ai_draft: {}, review_choices: {}, edited_texts: {}, image_urls: [], device_id: DEV,
 }
@@ -28,14 +29,12 @@ function seed(page, dev = DEV) {
 test.describe('a. E1p 사진 실업로드', () => {
   test('도면 업로드 → Storage 호출 + 저장 payload에 interior/exterior/image_urls', async ({ page }) => {
     await mockGemini(page)
-    let inserted = null
-    // Storage 업로드 mock — 실호출 금지
+    await seedSession(page, { id: TEST_ACTOR })
+    const mock = await installListingCutoverMock(page, { actorId: TEST_ACTOR })
+    // Storage 업로드 mock — 실호출 금지 (공통 API 목 뒤에 등록해야 우선한다)
     await page.route(STORAGE, r => r.request().method() === 'POST'
       ? r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ Key: 'k' }) })
       : r.continue())
-    await page.route(LISTINGS, async r => r.request().method() === 'POST'
-      ? (inserted = JSON.parse(r.request().postData()), r.fulfill({ status: 201, contentType: 'application/json', body: '[{"id":"p"}]' }))
-      : r.fulfill({ status: 200, contentType: 'application/json', body: '[]' }))
 
     await page.goto('/e1p/1')
     await page.getByRole('button', { name: '예시 ✦' }).click()
@@ -59,7 +58,8 @@ test.describe('a. E1p 사진 실업로드', () => {
     await page.getByRole('button', { name: '대시보드로 이동' }).click({ timeout: 5000 })
     await expect(page).toHaveURL(/\/a7\/landlord/)
 
-    const row = Array.isArray(inserted) ? inserted[0] : inserted
+    expect(mock.writes).toHaveLength(1)
+    const row = mock.writes[0].payload
     expect(row.interior_image_urls.length).toBe(1) // 도면 → interior 재사용
     expect(row.image_urls.length).toBe(1)          // 합본
   })
@@ -67,7 +67,7 @@ test.describe('a. E1p 사진 실업로드', () => {
   test('E2L: 저장된 사진이 히어로에 표시', async ({ page }) => {
     await seed(page)
     await page.route(LISTINGS, r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ...ROW, image_urls: ['https://x.test/p1.jpg'] }) }))
-    await page.goto('/e2l/sh-1')
+    await page.goto('/e2l/8e3b6689-6896-4448-a883-c7bab3b0459f')
     await expect(page.locator('img[src="https://x.test/p1.jpg"]').first()).toBeVisible()
   })
 })
@@ -92,11 +92,11 @@ test.describe('c. E2L 소유자 내리기·삭제', () => {
     await page.route(LISTINGS, async r => {
       if (r.request().method() === 'PATCH') {
         patched = JSON.parse(r.request().postData() || '{}')
-        return r.fulfill({ status: 200, contentType: 'application/json', body: '[]' })
+        return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ id: ROW.id, status: patched.status ?? ROW.status, updated_at: new Date().toISOString() }) })
       }
       return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(ROW) })
     })
-    await page.goto('/e2l/sh-1')
+    await page.goto('/e2l/8e3b6689-6896-4448-a883-c7bab3b0459f')
     await page.getByTestId('owner-status-hide').click()
     await expect(page.getByText('상가를 잠깐 숨겼어요', { exact: false })).toBeVisible()
     expect(patched.status).toBe('hidden')
@@ -109,14 +109,14 @@ test.describe('c. E2L 소유자 내리기·삭제', () => {
     await page.route(LISTINGS, async r => {
       if (r.request().method() === 'PATCH') {
         patched = JSON.parse(r.request().postData() || '{}')
-        return r.fulfill({ status: 200, contentType: 'application/json', body: '[]' })
+        return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ id: ROW.id, status: patched.status ?? ROW.status, updated_at: new Date().toISOString() }) })
       }
-      return r.fulfill({ status: 200, contentType: 'application/json', body: r.request().url().includes('sh-1') && !r.request().url().includes('listing_type') ? JSON.stringify(ROW) : '[]' })
+      return r.fulfill({ status: 200, contentType: 'application/json', body: r.request().url().includes('8e3b6689-6896-4448-a883-c7bab3b0459f') && !r.request().url().includes('listing_type') ? JSON.stringify(ROW) : '[]' })
     })
     await page.route(CONVERSATIONS, r => r.fulfill({ status: 200, contentType: 'application/json', body: '[]' }))
     await page.route(MESSAGES, r => r.fulfill({ status: 200, contentType: 'application/json', body: '[]' }))
 
-    await page.goto('/e2l/sh-1')
+    await page.goto('/e2l/8e3b6689-6896-4448-a883-c7bab3b0459f')
     await page.getByTestId('owner-delete').click()
     // 마감 시트("어떻게 됐어요?") 경유 — 그냥 삭제 링크가 기존 확인 다이얼로그로 (close-flow-peer-stats)
     await page.getByTestId('close-plain-delete').click()
@@ -130,14 +130,14 @@ test.describe('c. E2L 소유자 내리기·삭제', () => {
   test('deleted 상가: 소유자에게도 상세 비노출', async ({ page }) => {
     await seed(page)
     await page.route(LISTINGS, r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ...ROW, status: 'deleted' }) }))
-    await page.goto('/e2l/sh-1')
+    await page.goto('/e2l/8e3b6689-6896-4448-a883-c7bab3b0459f')
     await expect(page.getByText('상가를 찾을 수 없어요')).toBeVisible()
   })
 })
 
 test.describe('D4 연락처 교환 — 수신자 실 수락(더미 버튼 대체)', () => {
   const CONV = {
-    id: 'cx-1', listing_id: 'l1', listing_name: '테스트 매물',
+    id: 'ec596199-6f8a-4e3d-8c1d-acf79f7194dc', listing_id: 'l1', listing_name: '테스트 매물',
     sender_id: 'requester-dev', receiver_id: DEV, sender_name: '문의자', receiver_name: '양도인',
     contact_status: 'requested', contact_requester: 'requester-dev',
   }
@@ -160,7 +160,7 @@ test.describe('D4 연락처 교환 — 수신자 실 수락(더미 버튼 대체
       return r.fulfill({ status: 200, contentType: 'application/json', body: '[]' })
     })
 
-    await page.goto('/d4/chat/cx-1')
+    await page.goto('/d4/chat/ec596199-6f8a-4e3d-8c1d-acf79f7194dc')
     await expect(page.getByText('상대방이 연락처 교환을 요청했어요')).toBeVisible()
     await expect(page.getByText('데모 버튼')).toHaveCount(0) // 더미 사망
     await page.getByTestId('contact-accept').click()
@@ -183,7 +183,7 @@ test.describe('D4 연락처 교환 — 수신자 실 수락(더미 버튼 대체
       ? r.fulfill({ status: 201, contentType: 'application/json', body: JSON.stringify({ id: 'm2' }) })
       : r.fulfill({ status: 200, contentType: 'application/json', body: '[]' }))
 
-    await page.goto('/d4/chat/cx-1')
+    await page.goto('/d4/chat/ec596199-6f8a-4e3d-8c1d-acf79f7194dc')
     await page.getByTestId('contact-decline').click()
     await expect(page.getByRole('button', { name: /연락처 교환 요청/ })).toBeVisible() // idle 복귀 → 재요청 가능
     expect(convPatch.contact_status).toBeNull()
@@ -193,7 +193,7 @@ test.describe('D4 연락처 교환 — 수신자 실 수락(더미 버튼 대체
     await seed(page, 'requester-dev') // 나 = 요청자
     await page.route(CONVERSATIONS, r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(CONV) }))
     await page.route(MESSAGES, r => r.fulfill({ status: 200, contentType: 'application/json', body: '[]' }))
-    await page.goto('/d4/chat/cx-1')
+    await page.goto('/d4/chat/ec596199-6f8a-4e3d-8c1d-acf79f7194dc')
     await expect(page.getByText('연락처 교환 요청 보냄')).toBeVisible()
     await expect(page.getByText('더미')).toHaveCount(0)
     await expect(page.getByText('데모 버튼')).toHaveCount(0)

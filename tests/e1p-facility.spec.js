@@ -9,7 +9,7 @@ import { listingToLandlordContext } from '../src/lib/completeness.js'
 const SUPABASE = 'https://edcqvmgqskeoegpqxlzy.supabase.co/rest/v1'
 
 const BASE_ROW = {
-  id: 'ef-1', listing_type: 'landlord', deal_type: 'lease', status: 'published',
+  id: 'e0f10000-0000-4000-8000-000000000001', listing_type: 'landlord', deal_type: 'lease', status: 'published',
   address: '경기 수원시 팔달구 인계동 8', deposit: '3000', monthly_rent: '250', show_map: false,
   ai_draft: { description: '설명문.' }, review_choices: { confirmedAt: 'x' },
   edited_texts: {}, item_visibility: {}, image_urls: [], interior_image_urls: [], exterior_image_urls: [],
@@ -101,7 +101,7 @@ test('E2L: 시설 현황 표시(공실 뱃지·칩·서술) + 빈 시설이면 �
 })
 
 test('E2L: 시설·기본정보 재료가 전혀 없으면 시설·건물 탭 자체 미노출 (빈 섹션 금지)', async ({ page }) => {
-  const row = { ...BASE_ROW, id: 'ef-2', floor: null, area: null, deal_type: 'both', sale_price: '10000' }
+  const row = { ...BASE_ROW, id: 'e0f10000-0000-4000-8000-000000000002', floor: null, area: null, deal_type: 'both', sale_price: '10000' }
   await page.route(`${SUPABASE}/listings*`, r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(row) }))
   await page.goto(`/e2l/${row.id}`)
   await expect(page.getByTestId('ad-section-tabs')).toBeVisible() // 다른 섹션은 있음

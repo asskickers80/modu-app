@@ -228,3 +228,11 @@
 SERVER-CORE-20261124 오더 `docs/shared-listing-server-contract.md`와 단계오더 후속을 PC와 동일하게 배치했다. PC 단일 POST API·JWT 서버 검증 연결·공개 DTO·전송 계약·모의 HTTP 왕복이 준비됐다. 운영 승인 backend는 없으므로 기본503 CUTOVER_REQUIRED이고 기존 개발 UI를 자동전환하지 않는다.
 
 담당자는 문서의 검증 소유권/공개 승인·원자적 요청receipt/revision/감사·현재 권한 재확인·기존 앱 기능 영향/전환 순서를 검토해 단일 DB 전환안을 제시한다. 기존 지침대로 PC가 별도 재잠금 SQL/정책을 임의 작성·적용하지 않는다. 모바일 기능 코드·실제 DB·권한·운영 배포는 이번 전달에서 바꾸지 않았다. 원격main의 기존 P0 e011c3d/07397b1은 보존하며 이번 새 서버 계약의 반영/실제 왕복과 구분한다.
+
+
+## 2026-12-14 모두 앱 — 공통 매물 API 화면 연결 (SHARED-CORE-20261124 후속)
+
+- 연결 완료(화면): E1(양도)·E1p(임대인)·E1b(기업회원) 등록·수정, 내 목록/대시보드 6종, 탐색·홈 피드, E2/E2L/업체 상세. 일반 공개 신규=공통 API create, 사진 합계 4장.
+- 유지(의도): quiet 등록은 기존 직접 저장, 공개 읽기는 listings_visible 마스킹 보존, 기존(레거시) 행은 보존·재귀속 없음.
+- 남은 문제: ListingCheckButton·VendorTakesManagePage 직접 읽기/쓰기, 업체 [정보 수정] 화면 없음, 관리형 신규의 owner_nickname 미저장(수신자명 "양도인" 대체), 실제 PC↔앱 왕복은 Codex와 후속.
+- 검증: unit 66 pass(listing-cutover-core 26), Playwright 877 passed / 1 skipped, vite build 성공. 실DB 쓰기 없음.

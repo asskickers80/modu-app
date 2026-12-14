@@ -10,7 +10,8 @@ import SearchRelaxCard, { AppliedRelaxLine } from '../components/SearchRelaxCard
 import { RELAX } from '../../config/searchRelax'
 import { activeFilterKeys } from '../lib/searchFilters'
 import { logEvent } from '../lib/eventLog'
-import { supabase, getDeviceId } from '../lib/supabase'
+import { publicListingQuery, ownerListingQuery, isManagedListing } from '../lib/listingClient.js'
+import { copyListingSource } from '../lib/listingSource.js'
 import { calcScore, listingToScoreInput } from '../lib/completeness'
 import { manwon  } from '../lib/format'
 import TrustBadges from '../components/TrustBadges'
@@ -144,42 +145,32 @@ export default function ExplorePage() {
 
   useEffect(() => {
     if (!isSeller) return
-    supabase.from('listings')
-      .select('id, biz_type, category_main, category_sub, address, franchise_brand_name, is_franchise')
-      .eq('device_id', getDeviceId())
-      .in('status', ['published', 'negotiating', 'hidden'])
-      .order('created_at', { ascending: false })
-      .limit(1)
-      .then(({ data }) => { if (data?.length) setMyListing(data[0]) })
+    let active = true
+    ownerListingQuery({ listingType: 'seller' }).then(({ data }) => {
+      if (!active || !data) return
+      const time = l => Date.parse(l.created_at ?? l.updated_at ?? '') || 0
+      const mine = data.filter(l => ['published', 'negotiating', 'hidden'].includes(l.status)).sort((x, y) => time(y) - time(x))
+      if (mine.length) setMyListing(mine[0])
+    })
+    return () => { active = false }
   }, [isSeller])
 
+  // 공개 목록 = 공통 매물 API(관리형, 거친 공개 항목만) + 기존 자료(마스킹 뷰). 조회 오류는 '정상 0건'이 아니다.
   const loadRows = () => {
     setLoading(true)
     setLoadError(null)
-    supabase
-      .from('listings_visible') // 방문자 읽기는 DB 마스킹 뷰 — quiet 매물의 상호·사진·정확 위치는 응답에 없다 (2026-09-12 파트 B3)
-      // business_number 등 비공개 컬럼은 방문자 쿼리에 싣지 않는다 (select * 금지)
-      .select('id, device_id, status, listing_type, title, shop_name, shop_name_public, address, ' +
-        'transfer_fee, deposit, monthly_rent, transfer_type, deal_type, sale_price, area, floor, visibility, ' +
-        'biz_type, category_main, category_sub, is_franchise, franchise_brand_name, ' +
-        'image_urls, interior_image_urls, ai_draft, review_choices, edited_texts, ' +
-        'item_visibility, sales_proof, owner_nickname, views, created_at')
-      // 협의중도 계속 노출한다 — 협의가 깨질 수 있어 대기 수요를 유지 (당근 '예약중'과 같은 정책)
-      .in('status', ['published', 'negotiating'])
-      // 탐색은 양도(seller) 매물만 — 임대인 탐색 노출 설계는 시뮬레이션 안건(유보). E2L 직링크로는 열람 가능.
-      .eq('listing_type', landlordMode ? 'landlord' : 'seller')
-      .then(({ data, error }) => {
-        if (error) {
-          // 오류는 '정상 0건'이 아니다 — 권한 제한과 일반 실패를 나눠 두고, 완화 카드·0건 로그를 막는다
-          console.error('[Explore] 매물 조회 오류:', error.message)
-          const denied = error.code === '42501' || error.code === 'PGRST301' || /permission denied|JWT/i.test(error.message ?? '')
-          setRows([])
-          setLoadError(denied ? 'denied' : 'failed')
-        } else {
-          setRows(data ?? [])
-        }
-        setLoading(false)
-      })
+    publicListingQuery({ listingType: landlordMode ? 'landlord' : 'seller' }).then(({ data, error }) => {
+      if (error) {
+        // 권한 제한과 일반 실패를 나눠 두고, 완화 카드·0건 로그를 막는다
+        console.error('[Explore] 매물 조회 오류:', error.code ?? error.message)
+        const denied = [401, 403].includes(error.status) || ['FORBIDDEN', 'AUTH_REQUIRED', 'UNAUTHENTICATED', 'ACCESS_REVOKED'].includes(error.code)
+        setRows([])
+        setLoadError(denied ? 'denied' : 'failed')
+      } else {
+        setRows(data ?? [])
+      }
+      setLoading(false)
+    })
   }
 
   useEffect(() => {
@@ -229,10 +220,11 @@ export default function ExplorePage() {
       }
     }
 
-    // 완성도는 정렬 기준으로만 사용 (표시하지 않음)
-    const scored = list.map(l => ({ ...l, _score: calcScore(listingToScoreInput(l)) }))
+    // 완성도는 정렬 기준으로만 사용 (표시하지 않음) — 관리형 공개 행은 완성도·등록일·관심 재료가 없어 점수를 만들지 않는다
+    const scored = list.map(l => copyListingSource({ ...l, _score: isManagedListing(l) ? null : calcScore(listingToScoreInput(l)) }, l))
     const byCreated = (a, b) => new Date(b.created_at ?? 0) - new Date(a.created_at ?? 0)
 
+    if (scored.some(isManagedListing) && ['완성도순', '최신순', '관심 많은 순'].includes(sort)) return scored
     if (sort === '완성도순') scored.sort((a, b) => (b._score - a._score) || byCreated(a, b))
     else if (sort === '최신순') scored.sort(byCreated)
     else if (sort === '관심 많은 순') scored.sort((a, b) => (b.views ?? 0) - (a.views ?? 0) || byCreated(a, b))
@@ -240,6 +232,13 @@ export default function ExplorePage() {
     else if (sort === '권리금 높은순') scored.sort((a, b) => toNum(b.transfer_fee) - toNum(a.transfer_fee))
     return scored
   }, [rows, query, type, areaFilter, similar?.dong, similar?.cat, similar?.fee, landlordMode, guParam, sort, sellerFilter, myListing])
+
+  // 관리형 공개 행이 섞이면 재료가 없는 정렬(완성도·최신·관심)은 제공하지 않는다
+  const hasManagedProjection = rows.some(isManagedListing)
+  const availableSorts = hasManagedProjection ? ['기본순', '권리금 낮은순', '권리금 높은순'] : SORT_OPTIONS
+  useEffect(() => {
+    if (hasManagedProjection && !['기본순', '권리금 낮은순', '권리금 높은순'].includes(sort)) setSort('기본순')
+  }, [hasManagedProjection, sort])
 
   // 칩 탭 → 필터 패널 값까지 실제로 바뀐다. [되돌리기]는 직전 필터로 복귀
   const applyRelax = (opt) => {
@@ -361,7 +360,7 @@ export default function ExplorePage() {
             </div>
             <p className="text-t10 font-bold text-gray-400 mb-1.5">정렬</p>
             <div className="flex gap-1.5 flex-wrap">
-              {SORT_OPTIONS.map(s => (
+              {availableSorts.map(s => (
                 <button key={s} onClick={() => setSort(s)}
                   className="px-2.5 py-1 rounded-full text-t11 font-semibold transition-all"
                   style={sort === s

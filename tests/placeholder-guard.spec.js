@@ -8,7 +8,8 @@
  * 생성 경로는 e1-draft-edit.spec.js가 막고, 여기서는 저장 시점 차단을 고정한다.
  */
 import { test, expect } from './fixtures.js'
-import { mockGemini, mockMarketData, passPublishGate, agreeListingTerms } from './helpers.js'
+import { mockGemini, mockMarketData, passPublishGate, agreeListingTerms, seedSession } from './helpers.js'
+import { installListingCutoverMock, TEST_ACTOR } from './listing-cutover-fixture.js'
 import { hasPlaceholder, findPlaceholderBlocks } from '../src/lib/draftQuality.js'
 
 const SUPABASE = 'https://edcqvmgqskeoegpqxlzy.supabase.co/rest/v1'
@@ -70,6 +71,9 @@ test.describe('저장 차단 — E1 5단계', () => {
   })
 
   async function setup(page, d) {
+    // 신규 등록은 로그인 계정의 공통 API create로 저장된다. 이 mock이 외부 요청을 가로채므로 먼저 설치하고 뒤에 Gemini·시세 mock을 등록한다.
+    await seedSession(page, { id: TEST_ACTOR })
+    const mock = await installListingCutoverMock(page, { actorId: TEST_ACTOR })
     await mockGemini(page)
     await mockMarketData(page)
     await page.addInitScript(([id, dd]) => {
@@ -77,15 +81,11 @@ test.describe('저장 차단 — E1 5단계', () => {
       localStorage.setItem('modu_user_profile', JSON.stringify({ category: 'seller', region: '강원' }))
       sessionStorage.setItem('modu_e1_draft', JSON.stringify(dd))
     }, [ME, d])
+    return mock
   }
 
   test('플레이스홀더가 있으면 저장되지 않고 안내가 뜬다', async ({ page }) => {
-    let writes = 0
-    await setup(page, draft({ description: REAL_BAD, facility: '(업종) 운영에 적합합니다.' }))
-    await page.route(`${SUPABASE}/listings*`, async route => {
-      if (route.request().method() !== 'GET') writes++
-      await route.fulfill({ status: 200, contentType: 'application/json', body: '[]' })
-    })
+    const mock = await setup(page, draft({ description: REAL_BAD, facility: '(업종) 운영에 적합합니다.' }))
 
     await page.goto('/e1/4')
     await agreeListingTerms(page)
@@ -94,17 +94,13 @@ test.describe('저장 차단 — E1 5단계', () => {
 
     await expect(page.getByText(/채워지지 않은 빈칸/)).toBeVisible()
     await expect(page.getByText(/매물 설명문/)).toBeVisible()
-    expect(writes, `차단돼야 하는데 쓰기 ${writes}회 발생`).toBe(0)
+    expect(mock.writes, `차단돼야 하는데 쓰기 ${mock.writes.length}회 발생`).toHaveLength(0)
+    // 직접 쓰기는 서버 초안 자동저장(status=draft)뿐이어야 한다 — 공개 상태 쓰기는 없다.
+    expect(mock.rawWrites.filter(w => w.body?.status !== 'draft')).toHaveLength(0)
   })
 
   test('정상 소개글이면 저장이 진행된다 (과잉 차단 아님)', async ({ page }) => {
-    let inserted = null
-    await setup(page, draft({ description: GOOD, facility: '집기 상태 양호합니다.' }))
-    await page.route(`${SUPABASE}/listings*`, async route => {
-      const req = route.request()
-      if (req.method() === 'POST') inserted = JSON.parse(req.postData() ?? '{}')
-      await route.fulfill({ status: 200, contentType: 'application/json', body: '[]' })
-    })
+    const mock = await setup(page, draft({ description: GOOD, facility: '집기 상태 양호합니다.' }))
 
     await page.goto('/e1/4')
     await agreeListingTerms(page)
@@ -112,7 +108,7 @@ test.describe('저장 차단 — E1 5단계', () => {
     await passPublishGate(page)
 
     await expect(page.getByText(/채워지지 않은 빈칸/)).toHaveCount(0)
-    await expect.poll(() => inserted, { timeout: 10000 }).not.toBeNull()
-    expect(inserted.ai_draft.description).toBe(GOOD)
+    await expect.poll(() => mock.writes.length, { timeout: 10000 }).toBe(1)
+    expect(mock.writes[0].payload.ai_draft.description).toBe(GOOD)
   })
 })

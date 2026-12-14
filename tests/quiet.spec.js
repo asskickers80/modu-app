@@ -16,7 +16,7 @@ import { findCopyViolations } from '../scripts/lint-copy.mjs'
 const SUPABASE = 'https://edcqvmgqskeoegpqxlzy.supabase.co'
 const REST = `${SUPABASE}/rest/v1`
 const OWNER = 'quiet-owner'
-const FULL = { id: 'q-1', device_id: OWNER, user_id: 'owner-user', status: 'published', listing_type: 'seller', visibility: 'quiet', quiet_started_at: new Date(Date.now() - 5 * 864e5).toISOString(), quiet_deadline_at: new Date(Date.now() + 25 * 864e5).toISOString(),
+const FULL = { id: 'ada99e49-d873-41e2-a27f-cea2ceb9a675', device_id: OWNER, user_id: '5e55a000-0000-4000-8000-0000000000a7', status: 'published', listing_type: 'seller', visibility: 'quiet', quiet_started_at: new Date(Date.now() - 5 * 864e5).toISOString(), quiet_deadline_at: new Date(Date.now() + 25 * 864e5).toISOString(),
   shop_name: '비밀 카페', shop_name_public: true, address: '서울 마포구 서교동 332-4 1층', floor: '1', area: '33', deposit: '3000', monthly_rent: '200', transfer_fee: '2500', transfer_type: 'full', category_main: '카페·베이커리', is_franchise: false,
   ai_draft: { intro: '비밀 카페는 서교동 332-4 골목에 있어요.' }, review_choices: {}, edited_texts: {}, image_urls: ['a.jpg'], facilities: [], latitude: 37.55, longitude: 126.92, views: 12, created_at: new Date().toISOString(), published_at: null }
 /** DB 뷰가 방문자에게 돌려주는 모양(마스킹) */
@@ -62,7 +62,7 @@ test.describe('룰 유닛', () => {
 })
 
 // ── UI ───────────────────────────────────────────────────────
-async function base(page, { deviceId = 'visitor-dev', login = true, uid = 'test-user', profile = { category: 'startup' } } = {}) {
+async function base(page, { deviceId = 'visitor-dev', login = true, uid = '5e55a000-0000-4000-8000-000000000001', profile = { category: 'startup' } } = {}) {
   await mockGemini(page); await mockMarketData(page)
   if (login) await seedSession(page, { id: uid })
   await page.addInitScript(([d, p]) => { localStorage.setItem('modu_device_id', d); localStorage.setItem('modu_user_profile', JSON.stringify(p)) }, [deviceId, profile])
@@ -71,17 +71,19 @@ async function base(page, { deviceId = 'visitor-dev', login = true, uid = 'test-
   await page.route(`${REST}/inquiry_ledger*`, r => { if (r.request().method() === 'POST') { st.ledger.push(JSON.parse(r.request().postData())); return r.fulfill({ status: 201, contentType: 'application/json', body: JSON.stringify({ id: 'l1' }) }) } return r.fulfill({ status: 200, contentType: 'application/json', body: '[]' }) })
   await page.route(`${REST}/listing_reveals*`, r => { if (r.request().method() === 'POST') { st.reveals.push(JSON.parse(r.request().postData())); return r.fulfill({ status: 201, contentType: 'application/json', body: '[]' }) } return r.fulfill({ status: 200, contentType: 'application/json', body: '[]' }) })
   await page.route(`${REST}/notifications*`, r => { if (r.request().method() === 'POST') { st.notifs.push(JSON.parse(r.request().postData())); return r.fulfill({ status: 201, contentType: 'application/json', body: JSON.stringify({ id: 'n1' }) }) } return r.fulfill({ status: 200, contentType: 'application/json', body: '[]' }) })
-  await page.route(`${REST}/conversations*`, r => { const m = r.request().method(); if (m === 'POST') { st.convs.push(JSON.parse(r.request().postData())); return r.fulfill({ status: 201, contentType: 'application/json', body: JSON.stringify({ id: 'conv-q' }) }) } return r.fulfill({ status: 200, contentType: 'application/json', body: r.request().headers()['accept']?.includes('object') ? JSON.stringify({ id: 'conv-q', listing_id: 'q-1', sender_id: deviceId, receiver_id: OWNER, sender_name: '나', receiver_name: '양도인' }) : '[]' }) })
+  await page.route(`${REST}/conversations*`, r => { const m = r.request().method(); if (m === 'POST') { st.convs.push(JSON.parse(r.request().postData())); return r.fulfill({ status: 201, contentType: 'application/json', body: JSON.stringify({ id: 'conv-q' }) }) } return r.fulfill({ status: 200, contentType: 'application/json', body: r.request().headers()['accept']?.includes('object') ? JSON.stringify({ id: 'conv-q', listing_id: 'ada99e49-d873-41e2-a27f-cea2ceb9a675', sender_id: deviceId, receiver_id: OWNER, sender_name: '나', receiver_name: '양도인' }) : '[]' }) })
   return st
 }
 
 test('①·③ 방문자: 목록 카드 아이콘(사진 없음) + 상세 라벨 1줄 + 상호·사진 없음 → 문의 시 첨부 1줄·ledger stage=quiet', async ({ page }) => {
   const st = await base(page)
   await page.route(`${REST}/listings_visible*`, r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(r.request().headers()['accept']?.includes('object') ? MASKED : [MASKED]) }))
+  // 상세 진입은 원본 행 존재 확인(find, 세션 없는 읽기) 후 마스킹 뷰로 읽는다. 방문자 화면에는 마스킹 행만 쓰인다.
+  await page.route(`${REST}/listings?*`, r => { const u = r.request().url(); return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(u.includes('id=eq.') ? FULL : []) }) })
   await page.goto('/explore')
   await expect(page.getByTestId('quiet-thumb')).toBeVisible()
   await expect(page.locator('img[src="a.jpg"]')).toHaveCount(0)
-  await page.goto('/e2/q-1')
+  await page.goto('/e2/ada99e49-d873-41e2-a27f-cea2ceb9a675')
   await expect(page.getByTestId('quiet-label')).toHaveText('양도인이 아직 조용히 알아보는 중 · 상호·사진·정확한 위치는 문의 후 양도인이 공개해요')
   await expect(page.locator('body')).not.toContainText('비밀 카페')
   await expect(page.locator('body')).not.toContainText('332-4')
@@ -94,18 +96,18 @@ test('①·③ 방문자: 목록 카드 아이콘(사진 없음) + 상세 라벨
 })
 
 test('⑧·⑥ 양도인(소유자): 반응 카드 → [공개로 바꾸기] → PATCH visibility=public + 찜 info 알림 1건 / 비교 표본 2건이면 비교 줄 없음', async ({ page }) => {
-  const st = await base(page, { deviceId: OWNER, uid: 'owner-user', profile: { category: 'seller', region: '서울' } })
+  const st = await base(page, { deviceId: OWNER, uid: '5e55a000-0000-4000-8000-0000000000a7', profile: { category: 'seller', region: '서울' } })
   await page.route(`${REST}/listings_visible*`, r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(FULL) }))
   await page.route(`${REST}/listings*`, r => {
     const u = r.request().url(); const m = r.request().method()
-    if (m === 'PATCH') { st.patched.push(JSON.parse(r.request().postData())); return r.fulfill({ status: 204, body: '' }) }
-    if (u.includes('listings_visible')) return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(FULL) })
+    if (m === 'PATCH') { const body = JSON.parse(r.request().postData()); st.patched.push(body); return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ id: FULL.id, status: FULL.status, updated_at: new Date().toISOString() }) }) }
+    if (u.includes('listings_visible') || u.includes('id=eq.')) return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(FULL) })
     // 같은 동·업종 공개 매물 2건(표본 미달)
     return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify([{ id: 'p1', published_at: new Date().toISOString() }, { id: 'p2', published_at: new Date().toISOString() }]) })
   })
   await page.route(`${REST}/watchlist*`, r => r.fulfill({ status: 200, contentType: 'application/json', headers: { 'content-range': '*/3', 'access-control-expose-headers': 'content-range' },
     body: JSON.stringify([{ id: 'w1', device_id: 'fan-1', user_id: null, muted_at: null, created_at: new Date().toISOString(), target_id: 'p1' }, { id: 'w2', device_id: 'fan-2', user_id: null, muted_at: null, created_at: new Date().toISOString(), target_id: 'p1' }, { id: 'w3', device_id: 'fan-3', user_id: null, muted_at: null, created_at: new Date().toISOString(), target_id: 'p2' }]) }))
-  await page.goto('/e2/q-1')
+  await page.goto('/e2/ada99e49-d873-41e2-a27f-cea2ceb9a675')
   const card = page.getByTestId('quiet-reaction-card')
   await expect(card.getByTestId('quiet-reaction-line')).toHaveText('조용히 본 지 5일 · 조회 12 · 찜 3 · 문의 0')
   await expect(card.getByTestId('quiet-reaction-compare')).toHaveCount(0) // ⑥ 표본 2건
@@ -120,14 +122,14 @@ test('⑧·⑥ 양도인(소유자): 반응 카드 → [공개로 바꾸기] →
 })
 
 test('④ 양도인 문의함: [이 분께 공개] → listing_reveals 1행(문의자 기기) + 알림, 두 번째부터는 "공개함"', async ({ page }) => {
-  const st = await base(page, { deviceId: OWNER, uid: 'owner-user', profile: { category: 'seller' } })
-  await page.route(`${REST}/listings*`, r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify([{ id: 'q-1', address: FULL.address, category_main: FULL.category_main, shop_name: FULL.shop_name, visibility: 'quiet' }]) }))
-  await page.route(`${REST}/conversations*`, r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify([{ id: 'c1', listing_id: 'q-1', listing_name: '서교동 카페 매물', sender_id: 'buyer-dev', receiver_id: OWNER, sender_name: '문의자', receiver_name: '양도인', last_message: '조건 문의드려요', last_message_at: new Date().toISOString(), created_at: new Date().toISOString() }]) }))
+  const st = await base(page, { deviceId: OWNER, uid: '5e55a000-0000-4000-8000-0000000000a7', profile: { category: 'seller' } })
+  await page.route(`${REST}/listings*`, r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify([{ id: 'ada99e49-d873-41e2-a27f-cea2ceb9a675', address: FULL.address, category_main: FULL.category_main, shop_name: FULL.shop_name, visibility: 'quiet' }]) }))
+  await page.route(`${REST}/conversations*`, r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify([{ id: 'c1', listing_id: 'ada99e49-d873-41e2-a27f-cea2ceb9a675', listing_name: '서교동 카페 매물', sender_id: 'buyer-dev', receiver_id: OWNER, sender_name: '문의자', receiver_name: '양도인', last_message: '조건 문의드려요', last_message_at: new Date().toISOString(), created_at: new Date().toISOString() }]) }))
   await page.goto('/d4/inbox')
   await page.getByTestId('quiet-reveal').click()
   await expect(page.getByText('양도인이 상호·사진·위치를 공개했어요').first()).toBeVisible()
   await expect.poll(() => st.reveals.length).toBe(1)
-  expect(st.reveals[0]).toMatchObject({ listing_id: 'q-1', revealed_to_device_id: 'buyer-dev', via: 'inquiry' })
+  expect(st.reveals[0]).toMatchObject({ listing_id: 'ada99e49-d873-41e2-a27f-cea2ceb9a675', revealed_to_device_id: 'buyer-dev', via: 'inquiry' })
   expect(st.notifs[0]).toMatchObject({ device_id: 'buyer-dev', type: 'quiet_revealed' })
   await expect(page.getByTestId('quiet-revealed-label')).toHaveText('공개함')
   await expect(page.getByTestId('quiet-reveal')).toHaveCount(0)

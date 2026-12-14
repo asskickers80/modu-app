@@ -7,12 +7,14 @@
  * 4. 보증금·월세가 카드에 렌더
  */
 import { test, expect } from './fixtures.js'
+import { rowsForUrl } from './helpers.js'
 
 const SUPABASE_LISTINGS = 'https://edcqvmgqskeoegpqxlzy.supabase.co/rest/v1/listings*'
 
 // 완성도 85점: 주소20+상호10+면적5+보증·월세15+권리금10+방식5+사진12+증빙8 = 85
 const TRUSTED = {
-  id: 'trusted-id',
+  id: '6f1d2c3b-4a59-4e68-b7a1-0c9d8e7f6a51',
+  listing_type: 'seller',
   shop_name: '신뢰 카페',
   address: '서울 마포구 서교동 1-1',
   area: '33',
@@ -29,7 +31,8 @@ const TRUSTED = {
 
 // 완성도 30점(주소+상호), 검수 없음 → 어떤 뱃지도 없어야 함
 const PLAIN = {
-  id: 'plain-id',
+  id: '7a2e3d4c-5b6a-4f79-98b2-1d0e9f8a7b62',
+  listing_type: 'seller',
   shop_name: '기본 매물',
   address: '서울 강남구 역삼동 2-2',
   area: '',
@@ -49,7 +52,7 @@ test.describe('매물 카드 신뢰 신호', () => {
       await route.fulfill({
         status: 200,
         contentType: 'application/json',
-        body: JSON.stringify([TRUSTED, PLAIN]),
+        body: JSON.stringify(rowsForUrl([TRUSTED, PLAIN], route.request().url())),
       })
     })
     await page.goto('/explore')

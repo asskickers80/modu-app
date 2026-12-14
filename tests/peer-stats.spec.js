@@ -147,7 +147,7 @@ const MY_DEVICE = 'peer-dev'
 function serverRows(n) {
   // 서버 응답용 비교군 — 내 매물(me)과 함께 목록 GET으로 내려간다
   const rows = [{
-    id: 'me', device_id: MY_DEVICE, address: '서울 마포구 서교동 1-1', area: '33',
+    id: '7e57a000-0000-4000-8000-0000000000aa', device_id: MY_DEVICE, listing_type: 'seller', address: '서울 마포구 서교동 1-1', area: '33',
     category_main: '카페·베이커리', category_sub: '카페·커피전문점', status: 'published',
     published_at: iso(10), created_at: iso(10), image_urls: [], shop_name: '내 카페',
     deposit: '1000', monthly_rent: '100', transfer_type: 'full',
@@ -156,11 +156,11 @@ function serverRows(n) {
   const convs = []
   for (let i = 0; i < n; i++) {
     rows.push({
-      id: `p${i}`, device_id: 'other', address: '서울 마포구 서교동 2-2', area: '30',
+      id: `7e57b000-0000-4000-8000-${String(i).padStart(12, '0')}`, device_id: 'other', listing_type: 'seller', address: '서울 마포구 서교동 2-2', area: '30',
       category_main: '카페·베이커리', category_sub: '카페·커피전문점', status: 'published',
       published_at: iso(20), created_at: iso(20), image_urls: ['a', 'b', 'c'], monthly_sales: '900',
     })
-    convs.push({ listing_id: `p${i}`, created_at: iso(17) })
+    convs.push({ listing_id: `7e57b000-0000-4000-8000-${String(i).padStart(12, '0')}`, created_at: iso(17) })
   }
   return { rows, convs }
 }

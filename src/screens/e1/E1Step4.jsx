@@ -1,3 +1,5 @@
+import { isManagedListing } from '../../lib/listingClient.js'
+import { MANAGED_PHOTO_LIMIT } from '../../lib/listingCutoverCore.js'
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useE1 } from './E1Context'
@@ -147,7 +149,8 @@ function ProgressBar() {
 // ── 메인 ────────────────────────────────────────────────────
 export default function E1Step4() {
   const navigate = useNavigate()
-  const { data, update } = useE1()
+  const { data, update, originalListingRef } = useE1()
+  const managedForm = !data.editingListingId || isManagedListing(originalListingRef.current)
   const editQ = data.editingListingId ? `?edit=${data.editingListingId}` : '' // 단계 이동 시 수정 모드 URL 보존(edit-stability)
 
   const [facilities, setFacilities] = useState(data.facilities || [])
@@ -173,7 +176,7 @@ export default function E1Step4() {
   }
 
   // 사진 상한 — 내부+외부 합산, 등급 config에서만 정의 (memberTier.js)
-  const photoLimit = getPhotoLimit()
+  const photoLimit = managedForm ? Math.min(getPhotoLimit(), MANAGED_PHOTO_LIMIT) : getPhotoLimit()
   const totalPhotos = interiorPhotos.length + exteriorPhotos.length
   // 사진 초안(파트 B4) — 3장 이상일 때 매물당 1회. 실패는 조용히 생략(에러 문구 없음). 확정한 항목만 data.photoDraft 에.
   const [photoDraft, setPhotoDraft] = useState(null)

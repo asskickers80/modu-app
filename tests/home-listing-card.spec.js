@@ -24,10 +24,13 @@ const BASE = {
   review_choices: {},
   created_at: new Date().toISOString(),
 }
-const L1 = { ...BASE, id: 'listing-001', shop_name: '테스트 분식집' }
-const L2 = { ...BASE, id: 'listing-002', shop_name: '두번째 카페' }
+const L1 = { ...BASE, id: 'e5829141-c98f-4b51-a659-c0fd21dde748', shop_name: '테스트 분식집' }
+const L2 = { ...BASE, id: '64152bd5-f96f-46e1-a036-cf12457fc805', shop_name: '두번째 카페' }
 
-function mockListings(page, rows) {
+async function mockListings(page, rows) {
+  // 공통 API 경유 내 목록은 기기 ID로 소유를 다시 확인한다 — 목 매물의 기기와 같게 맞추고 거래 유형을 채운다
+  await page.addInitScript(() => localStorage.setItem('modu_device_id', 'test-device-id'))
+  rows = rows.map(r => ({ listing_type: 'seller', ...r }))
   return page.route(SUPABASE_LISTINGS, async route => {
     if (route.request().method() === 'GET') {
       await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(rows) })
@@ -69,7 +72,7 @@ test.describe('홈 내 매물 카드', () => {
     await page.goto('/a7/seller')
 
     await page.getByTestId('my-listing-card').click()
-    await expect(page).toHaveURL('/e2/listing-001')
+    await expect(page).toHaveURL('/e2/e5829141-c98f-4b51-a659-c0fd21dde748')
   })
 
   test('"+ 새 매물 등록" 탭 → /e1/1 (중복 등록 허용)', async ({ page }) => {
@@ -104,16 +107,16 @@ test.describe('홈 내 매물 카드', () => {
     await page.getByTestId('my-listing-card').click()
     await expect(page).toHaveURL('/my/listings')
 
-    await expect(page.getByTestId('my-listing-row-listing-001')).toBeVisible()
-    await expect(page.getByTestId('my-listing-row-listing-002')).toBeVisible()
+    await expect(page.getByTestId(`my-listing-row-${L1.id}`)).toBeVisible()
+    await expect(page.getByTestId(`my-listing-row-${L2.id}`)).toBeVisible()
   })
 
   test('내 매물 리스트: 행 탭 → 해당 매물 상세로', async ({ page }) => {
     await mockListings(page, [L1, L2])
     await page.goto('/my/listings')
 
-    await page.getByTestId('my-listing-row-listing-002').click()
-    await expect(page).toHaveURL('/e2/listing-002')
+    await page.getByTestId(`my-listing-row-${L2.id}`).click()
+    await expect(page).toHaveURL('/e2/64152bd5-f96f-46e1-a036-cf12457fc805')
   })
 
   test('example 매물만 있는 계정: 0건 취급 → 등록 CTA', async ({ page }) => {
@@ -137,8 +140,8 @@ test.describe('홈 내 매물 카드', () => {
     await mockListings(page, [L1, { ...L2, status: 'example' }])
     await page.goto('/my/listings')
 
-    await expect(page.getByTestId('my-listing-row-listing-001')).toBeVisible()
-    await expect(page.getByTestId('my-listing-row-listing-002')).toHaveCount(0)
+    await expect(page.getByTestId(`my-listing-row-${L1.id}`)).toBeVisible()
+    await expect(page.getByTestId(`my-listing-row-${L2.id}`)).toHaveCount(0)
   })
 
   test('카드·리스트 어디에도 "AI" 노출 없음', async ({ page }) => {
@@ -150,7 +153,7 @@ test.describe('홈 내 매물 카드', () => {
     expect(cardText).not.toContain('AI')
 
     await page.goto('/my/listings')
-    await expect(page.getByTestId('my-listing-row-listing-001')).toBeVisible()
+    await expect(page.getByTestId(`my-listing-row-${L1.id}`)).toBeVisible()
     const listText = await page.locator('main').innerText()
     expect(listText).not.toContain('AI')
   })

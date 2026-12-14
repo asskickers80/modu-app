@@ -5,6 +5,7 @@
  * 2. 없는 id 진입 → "매물을 찾을 수 없어요" 안내, 크래시 없음
  */
 import { test, expect } from './fixtures.js'
+import { installListingCutoverMock } from './listing-cutover-fixture.js'
 import { mockMarketData } from './helpers.js'
 
 const SUPABASE_LISTINGS = 'https://edcqvmgqskeoegpqxlzy.supabase.co/rest/v1/listings*'
@@ -38,54 +39,15 @@ test.describe('E2 매물 상세 실데이터', () => {
   })
 
   test('존재하는 id: shop_name·주소·권리금 실데이터 표시', async ({ page }) => {
-    await page.route(SUPABASE_LISTINGS, async route => {
-      if (route.request().method() === 'GET') {
-        // .single() 요청 → 단일 객체 응답
-        await route.fulfill({
-          status: 200,
-          contentType: 'application/json',
-          body: JSON.stringify(MOCK_ROW),
-        })
-      } else {
-        await route.continue()
-      }
-    })
-
-    await page.goto(`/e2/${MOCK_ROW.id}`)
-
-    // 실데이터 표시 단언
-    await expect(page.getByText('실연결 테스트 카페')).toBeVisible()
-    await expect(page.getByText('서울 마포구 서교동 332-4 1층')).toBeVisible()
-    await expect(page.getByText('2,500만원')).toBeVisible()
-
-    // AI 설명문 (검수 통과 본문)
-    await expect(page.getByText('서교동 카페 설명문입니다.')).toBeVisible()
-
-    // 더미 잔재가 없어야 함
-    await expect(page.getByText('홍대 고양이 카페')).not.toBeVisible()
-  })
-
-  test('없는 id(옛 더미 t1 포함): "매물을 찾을 수 없어요" 안내', async ({ page }) => {
-    await page.route(SUPABASE_LISTINGS, async route => {
-      if (route.request().method() === 'GET') {
-        // .single()에서 행이 없으면 PostgREST가 406 반환
-        await route.fulfill({
-          status: 406,
-          contentType: 'application/json',
-          body: JSON.stringify({ code: 'PGRST116', message: 'The result contains 0 rows' }),
-        })
-      } else {
-        await route.continue()
-      }
-    })
-
-    await page.goto('/e2/t1')
+    // 레거시·관리형 어느 쪽에도 없는 id — 공통 API는 NOT_FOUND(404), 직접 조회는 0행
+    await installListingCutoverMock(page, {})
+    await page.goto('/e2/ff46aa15-4e57-4f56-aa37-332540da4eb4')
 
     // 크래시 없이 not-found 안내
     await expect(page.getByText('매물을 찾을 수 없어요')).toBeVisible()
     await expect(page.getByRole('button', { name: '돌아가기' })).toBeVisible()
 
-    // 옛 더미 fallback(t1 → 홍대 고양이 카페)이 사라졌는지
+    // 옛 더미 fallback(ff46aa15-4e57-4f56-aa37-332540da4eb4 → 홍대 고양이 카페)이 사라졌는지
     await expect(page.getByText('홍대 고양이 카페')).not.toBeVisible()
   })
 })

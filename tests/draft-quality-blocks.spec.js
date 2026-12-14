@@ -4,7 +4,8 @@
  * ③ 분량 지시+날조 방지 병기 ④ 시설 연차 ⑤ 심화 블록 잠금 카드·플래그 전환
  */
 import { test, expect } from './fixtures.js'
-import { mockGemini, mockMarketData, agreeListingTerms, passPublishGate } from './helpers.js'
+import { mockGemini, mockMarketData, agreeListingTerms, passPublishGate, seedSession } from './helpers.js'
+import { installListingCutoverMock, TEST_ACTOR } from './listing-cutover-fixture.js'
 import { buildListingBlocks } from '../src/screens/e1/buildListingBlocks.js'
 import { listingToContext } from '../src/lib/completeness.js'
 
@@ -13,7 +14,7 @@ const DEV = 'dq-dev'
 
 // ── ① E2L 표기 버그 수정 ─────────────────────────────────────
 const E2L_ROW = {
-  id: 'dq-e2l-1', listing_type: 'landlord', deal_type: 'both', status: 'published',
+  id: 'd0e2a000-0000-4000-8000-000000000001', listing_type: 'landlord', deal_type: 'both', status: 'published',
   address: '인천 영종구 햇내로14번길 9 101호', deposit: '3000', monthly_rent: '200', sale_price: '169000',
   ai_draft: { description: '상가 설명문.', rentMarket: '임대 조건 해석문.', saleMarket: '수익률 해석문.' },
   edited_texts: {}, item_visibility: {}, review_choices: { confirmedAt: '2026-08-01' },
@@ -174,17 +175,11 @@ test.describe('시설 연차', () => {
 
 // ── 시설 연차 신규 저장 경로 (컬럼 생성 완료 후 검증) ──────────
 test('신규 등록: 선택한 연차가 INSERT payload의 facility_age로 저장된다', async ({ page }) => {
-  await mockGemini(page)
+  // 신규 등록은 로그인한 계정의 공통 API create로 저장된다.
+  await seedSession(page, { id: TEST_ACTOR })
+  const mock = await installListingCutoverMock(page, { actorId: TEST_ACTOR })
+  await mockGemini(page) // 공통 API 목의 외부 호스트 가드보다 나중에 등록해야 우선한다
   await mockMarketData(page)
-  let inserted = null
-  await page.route(`${SUPABASE}/listings*`, async r => {
-    if (r.request().method() === 'POST') {
-      inserted = JSON.parse(r.request().postData() || '{}')
-      return r.fulfill({ status: 201, contentType: 'application/json', body: '[{"id":"fa-1"}]' })
-    }
-    return r.fulfill({ status: 200, contentType: 'application/json', body: '[]' })
-  })
-
   await page.goto('/e1/1')
   await page.getByRole('button', { name: /예시/ }).click()
   await page.getByRole('button', { name: /다음.*모두가 초안/ }).click()
@@ -195,7 +190,6 @@ test('신규 등록: 선택한 연차가 INSERT payload의 facility_age로 저�
   await agreeListingTerms(page)
   await page.getByRole('button', { name: '매물 공개하기' }).click()
   await passPublishGate(page)
-  await expect.poll(() => inserted).not.toBeNull()
-  const row = Array.isArray(inserted) ? inserted[0] : inserted
-  expect(row.facility_age).toBe('4개월')
+  await expect.poll(() => mock.writes.length).toBe(1)
+  expect(mock.writes[0]).toMatchObject({ operation: 'create', payload: { facility_age: '4개월' } })
 })

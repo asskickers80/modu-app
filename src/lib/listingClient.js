@@ -31,7 +31,7 @@ export const listingTransport = createListingServerTransport({
 
 // 기존 개발 자료(legacy) 호환 읽기: 세션을 전혀 쓰지 않는 별도 anon 클라이언트. 소유권 승인 근거가 아니다.
 const anon = createSessionlessLegacyClient(import.meta.env.VITE_SUPABASE_URL ?? '', import.meta.env.VITE_SUPABASE_ANON_KEY ?? '')
-export const legacyListingReader = createLegacyListingReader({ client: anon })
+export const legacyListingReader = createLegacyListingReader({ client: anon, viewClient: supabase })
 
 async function legacyUpdate({ id, payload, status, identity: actor }) {
   const { data: authData, error: authError } = await supabase.auth.getSession()

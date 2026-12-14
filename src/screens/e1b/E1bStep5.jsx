@@ -1,4 +1,7 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
+import { useAuth } from '../../contexts/AuthContext'
+import { supabase } from '../../lib/supabase'
+import { TERMS_CHECKBOX_LABEL, TERMS_VERSION } from '../../lib/listingTerms'
 import { useNavigate } from 'react-router-dom'
 import { useE1b } from './E1bContext'
 import { publishVendor } from '../../lib/vendorListing'
@@ -27,7 +30,10 @@ const SPEED_OPTS = [
 
 export default function E1bStep5() {
   const navigate = useNavigate()
-  const { data, update } = useE1b()
+  const { user } = useAuth()
+  const { data, update, creationId, submissionRef } = useE1b()
+  const inFlight = useRef(false)
+  const [agreed, setAgreed] = useState(false)
 
   const [speed, setSpeed] = useState(data.dmSpeed)
   const [deposit, setDeposit] = useState(data.dmDeposit)
@@ -50,18 +56,30 @@ export default function E1bStep5() {
   // 여기서 처음으로 실제 저장이 일어난다(listings, listing_type='business').
   // 저장이 끝나야 시세 문의 배정·기업회원 상세·찜·전화가 이 업체를 찾을 수 있다.
   const handleDone = async () => {
-    if (saving) return
+    if (inFlight.current || saving || done || !agreed) return
+    inFlight.current = true
     setSaving(true)
     setError(null)
-    const r = await publishVendor({ ...data, dmSpeed: speed, dmDeposit: deposit, dmActive: active, categoryLabel })
-    setSaving(false)
-    if (!r.ok) {
-      setError(r.missing?.length ? `${r.missing.join('·')}이 없어 등록할 수 없어요` : (r.error ?? '저장에 실패했어요'))
-      return
+    try {
+      const expectedActorId = user?.id ?? null
+      const { data: auth, error: authError } = await supabase.auth.getSession()
+      if (authError || (auth?.session?.user?.id ?? null) !== expectedActorId) { setError('계정이 변경됐어요. 현재 계정에서 다시 확인해 주세요.'); return }
+      // 이미 한 번 보낸 등록은 보낸 계정으로만 다시 확인한다 — 다른 계정으로 같은 ID를 저장하지 않는다.
+      if (submissionRef.current?.actorId && submissionRef.current.actorId !== expectedActorId) { setError('이 등록의 저장 결과를 원래 계정에서 확인해야 해요. 입력 내용은 유지돼요.'); return }
+      const r = await publishVendor({ ...data, dmSpeed: speed, dmDeposit: deposit, dmActive: active, categoryLabel }, {
+        creationId, expectedActorId, submissionRef, consent: { accepted: true, version: TERMS_VERSION },
+      })
+      if (!r.ok) {
+        setError(r.missing?.length ? `${r.missing.join('·')}이 없어 등록할 수 없어요` : (r.error ?? '저장에 실패했어요'))
+        return
+      }
+      logEvent('vendor_published', { biz_category: data.category })
+      setDone(true)
+      setTimeout(() => navigate('/a7/business'), 1200)
+    } finally {
+      inFlight.current = false
+      setSaving(false)
     }
-    logEvent('vendor_published', { biz_category: data.category })
-    setDone(true)
-    setTimeout(() => navigate('/a7/business'), 1200)
   }
 
   return (
@@ -202,10 +220,20 @@ export default function E1bStep5() {
           전화번호는 공개되지 않아요. 자영업자가 DM으로 문의하고, 양쪽이 연락처 교환에 동의했을 때만 번호가 공개돼요.
         </div>
 
+        <div className="mt-5 rounded-2xl border border-gray-200 px-4 py-4" data-testid="listing-terms">
+          <p className="text-t13 font-bold text-gray-900 mb-2">등록 확인사항</p>
+          <p className="text-t12 text-gray-500 mb-3">입력한 업체 정보와 공개 상태를 확인해 주세요.</p>
+          <label className="flex items-start gap-2.5 cursor-pointer" data-testid="terms-agree-row">
+            <input type="checkbox" checked={agreed} disabled={saving} onChange={event => setAgreed(event.target.checked)} data-testid="terms-agree-checkbox" className="mt-1 w-4 h-4 shrink-0" style={{ accentColor: PURPLE }} />
+            <span className="text-t12 font-semibold text-gray-700 leading-relaxed">{TERMS_CHECKBOX_LABEL}</span>
+          </label>
+          {!agreed && <p className="text-t11 text-gray-400 mt-2">확인사항에 동의해야 공개할 수 있습니다</p>}
+        </div>
+
       </main>
 
       <div className="shrink-0 px-5 py-4 bg-white border-t border-gray-50">
-        <button onClick={handlePublish}
+        <button onClick={handlePublish} disabled={saving || !agreed}
           className="w-full py-[18px] rounded-2xl text-t16 font-bold text-white transition-all"
           style={{ backgroundColor: PURPLE }}>
           노출 시작하기
@@ -249,7 +277,7 @@ export default function E1bStep5() {
                     style={{ borderColor: '#e5e7eb' }}>
                     더 수정할게요
                   </button>
-                  <button onClick={handleDone} disabled={saving} data-testid="vendor-publish-confirm"
+                  <button onClick={handleDone} disabled={saving || !agreed} data-testid="vendor-publish-confirm"
                     className="flex-1 py-3.5 rounded-2xl text-t14 font-bold text-white disabled:opacity-60"
                     style={{ backgroundColor: PURPLE }}>
                     {saving ? '등록하는 중…' : '등록하고 시작하기'}

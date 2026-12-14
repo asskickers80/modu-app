@@ -1,7 +1,8 @@
 import { useState, useEffect } from 'react'
 import { displayTitle } from '../lib/listingTitle'
 import { useNavigate } from 'react-router-dom'
-import { supabase, getDeviceId } from '../lib/supabase'
+import { useAuth } from '../contexts/AuthContext'
+import { ownerListingQuery } from '../lib/listingClient.js'
 import {  manwon } from '../lib/format'
 import { clearE1Draft } from './e1/E1Context'
 import { statusLabel, statusColor, coverPhoto } from '../components/MyListingCard'
@@ -14,19 +15,23 @@ export default function MyListingsPage() {
   const navigate = useNavigate()
   const [rows, setRows] = useState([])
   const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState(false)
+  const [retry, setRetry] = useState(0)
+  const { user: listingUser } = useAuth()
 
+  // 공통 매물 API(관리형) + 기존 자료(레거시)를 합쳐 읽는다. 조회 오류는 '매물 없음'이 아니다.
   useEffect(() => {
-    supabase
-      .from('listings')
-      .select('*')
-      .eq('device_id', getDeviceId())
-      .order('created_at', { ascending: false })
-      .then(({ data, error }) => {
-        if (error) console.error('[내 매물] 조회 오류:', error.message)
-        setRows((data ?? []).filter(l => !['example', 'deleted', 'sold', 'draft'].includes(l.status)))
-        setLoading(false)
-      })
-  }, [])
+    let active = true
+    setRows([]); setLoading(true); setLoadError(false)
+    ownerListingQuery({ listingType: 'seller' }).then(({ data, error }) => {
+      if (!active) return
+      if (error) { console.error('[내 매물] 조회 오류:', error.message); setLoadError(true); setLoading(false); return }
+      const time = l => Date.parse(l.created_at ?? l.updated_at ?? '') || 0
+      setRows((data ?? []).filter(l => !['example', 'deleted', 'sold', 'draft'].includes(l.status)).sort((a, b) => time(b) - time(a)))
+      setLoading(false)
+    })
+    return () => { active = false }
+  }, [retry, listingUser?.id])
 
   return (
     <div className="h-screen flex flex-col overflow-hidden bg-white">
@@ -54,7 +59,13 @@ export default function MyListingsPage() {
           </div>
         )}
 
-        {!loading && rows.length === 0 && (
+        {loadError && (
+          <div role="alert" className="pt-16 text-center">
+            <p className="text-t14 text-gray-500">매물을 불러오지 못했어요.</p>
+            <button onClick={() => setRetry(v => v + 1)} className="mt-3 min-h-11 px-4 text-t14 font-semibold" style={{ color: NAVY }}>다시 시도</button>
+          </div>
+        )}
+        {!loading && !loadError && rows.length === 0 && (
           <div className="pt-16 text-center">
             <p className="text-t14 text-gray-400">아직 등록한 매물이 없어요</p>
           </div>

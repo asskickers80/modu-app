@@ -113,7 +113,7 @@ test.describe('등록 1단계 — 현 위치 기반', () => {
     await page.route(`${SUPABASE}/listings*`, r => r.fulfill({
       status: 200, contentType: 'application/json',
       body: JSON.stringify(r.request().url().includes('listing_type=eq.business')
-        ? [{ id: 'p1', listing_type: 'business', status: 'published', shop_name: '모두공인 파트너', image_urls: [], biz_tagline: '상가 전문', biz_tags: [] }]
+        ? [{ id: '55555555-5555-4555-8555-555555555555', listing_type: 'business', status: 'published', shop_name: '모두공인 파트너', image_urls: [], biz_tagline: '상가 전문', biz_tags: [] }]
         : []),
     }))
     await page.goto('/e1p/1')

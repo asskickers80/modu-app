@@ -159,14 +159,11 @@ export async function fetchBrokersNearMe() {
 //        컬럼 추가 SQL은 오더 보고에 제시(멈춤 a), 실행 후 .eq('business_region', ...) 연결.
 export async function fetchPartnerBrokers() {
   try {
-    const { supabase } = await import('./supabase')
-    const { data, error } = await supabase
-      .from('listings')
-      .select('*') // biz_phone 등 후속 컬럼이 아직 없어도 조회가 깨지지 않게 (스키마 의존 배포)
-      .eq('listing_type', 'business')
-      .eq('status', 'published')
-      .limit(3)
-    if (error || !Array.isArray(data)) return []
+    const { publicListings, isManagedListing } = await import('./listingClient.js')
+    // 공통 매물 API(관리형) + 기존 자료. 관리형 공개 행은 분류·상호를 제공할 때만 쓴다(거친 응답으로 중개 분류를 추정하지 않는다).
+    const data = (await publicListings({ listingType: 'business' }))
+      .filter(r => r.status === 'published' && (!isManagedListing(r) || (r.biz_category === 'consulting' && typeof r.shop_name === 'string' && r.shop_name.trim())))
+      .slice(0, 3)
     return data.map(r => ({
       id: r.id,
       name: r.shop_name ?? '',

@@ -17,7 +17,7 @@ const SUPABASE = 'https://edcqvmgqskeoegpqxlzy.supabase.co'
 const REST = `${SUPABASE}/rest/v1`
 const D = n => new Date(Date.now() - n * 864e5).toISOString()
 const L = (over = {}) => ({
-  id: 'ck-1', device_id: 'seller-dev', user_id: 'seller-user', listing_type: 'seller', status: 'published',
+  id: '4966bfe0-e0f1-44ce-a1d2-3dc4a35d12a9', device_id: 'seller-dev', user_id: '9e1a0000-0000-4000-8000-0000000000a1', listing_type: 'seller', status: 'published',
   shop_name: '확인 카페', shop_name_public: true, address: '서울 마포구 서교동 332-4 1층', category_main: '카페·베이커리',
   deposit: '3000', monthly_rent: '200', transfer_fee: '3500', transfer_type: 'full', area: '33', floor: '1',
   ai_draft: {}, review_choices: {}, edited_texts: {}, image_urls: [], facilities: [], created_at: D(200), ...over,
@@ -49,7 +49,7 @@ test.describe('룰 유닛', () => {
   })
 })
 
-async function base(page, { listing = L(), device = 'seller-dev', profile = { category: 'seller' }, uid = 'seller-user', patchStatus = 204 } = {}) {
+async function base(page, { listing = L(), device = 'seller-dev', profile = { category: 'seller' }, uid = '9e1a0000-0000-4000-8000-0000000000a1', patchStatus = 204 } = {}) {
   await mockGemini(page); await mockMarketData(page)
   await seedSession(page, { id: uid })
   await page.addInitScript(([d, p]) => { localStorage.setItem('modu_device_id', d); localStorage.setItem('modu_user_profile', JSON.stringify(p)) }, [device, profile])
@@ -75,7 +75,7 @@ async function base(page, { listing = L(), device = 'seller-dev', profile = { ca
 
 test('① 본인 매물: [아직 있어요] → 저장되고 문구가 확인일로 바뀐다', async ({ page }) => {
   const st = await base(page)
-  await page.goto('/e2/ck-1')
+  await page.goto('/e2/4966bfe0-e0f1-44ce-a1d2-3dc4a35d12a9')
   const box = page.getByTestId('listing-check')
   await expect(box.getByTestId('listing-check-button')).toHaveText(FRESHNESS_COPY.button)
   await expect(box.getByTestId('listing-check-hint')).toContainText('확인된 매물')  // 누르면 이렇게 보인다는 안내
@@ -89,7 +89,7 @@ test('① 본인 매물: [아직 있어요] → 저장되고 문구가 확인일
 
 test('② 최근에 눌렀으면: 비활성 + "n일 뒤에 다시" 안내만 (경고·독촉 없음)', async ({ page }) => {
   await base(page, { listing: L({ last_checked_at: D(2) }) })
-  await page.goto('/e2/ck-1')
+  await page.goto('/e2/4966bfe0-e0f1-44ce-a1d2-3dc4a35d12a9')
   const box = page.getByTestId('listing-check')
   await expect(box.getByTestId('listing-check-button')).toBeDisabled()
   await expect(box.getByTestId('listing-check-hint')).toContainText('확인된 매물')   // 사실만 보여준다
@@ -98,7 +98,7 @@ test('② 최근에 눌렀으면: 비활성 + "n일 뒤에 다시" 안내만 (�
 
 test('③ 컬럼이 아직 없으면(400): 안내 1줄만, 화면은 그대로', async ({ page }) => {
   const st = await base(page, { patchStatus: 400 })
-  await page.goto('/e2/ck-1')
+  await page.goto('/e2/4966bfe0-e0f1-44ce-a1d2-3dc4a35d12a9')
   await page.getByTestId('listing-check-button').click()
   await expect.poll(() => st.patched.length).toBe(1)
   await expect(page.getByTestId('listing-check-button')).toHaveText(FRESHNESS_COPY.button)   // 상태가 바뀌지 않는다
@@ -107,8 +107,8 @@ test('③ 컬럼이 아직 없으면(400): 안내 1줄만, 화면은 그대로',
 })
 
 test('④ 방문자: 확인일만 보이고 버튼·등록일은 없다', async ({ page }) => {
-  await base(page, { listing: L({ last_checked_at: D(1) }), device: 'buyer-dev', profile: { category: 'startup' }, uid: 'buyer-user' })
-  await page.goto('/e2/ck-1')
+  await base(page, { listing: L({ last_checked_at: D(1) }), device: 'buyer-dev', profile: { category: 'startup' }, uid: '9e1a0000-0000-4000-8000-0000000000b2' })
+  await page.goto('/e2/4966bfe0-e0f1-44ce-a1d2-3dc4a35d12a9')
   await expect(page.getByTestId('listing-checked-at')).toContainText('확인된 매물')
   await expect(page.getByTestId('listing-check-button')).toHaveCount(0)
   await expect(page.getByTestId('owner-registered-at')).toHaveCount(0)

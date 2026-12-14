@@ -8,7 +8,8 @@
  * ⑥ 상호·업종 없으면 저장하지 않고 안내(POST 0건)
  */
 import { test, expect } from './fixtures.js'
-import { mockGemini, mockMarketData, seedSession } from './helpers.js'
+import { mockGemini, mockMarketData, seedSession, agreeListingTerms } from './helpers.js'
+import { installListingCutoverMock, TEST_ACTOR } from './listing-cutover-fixture.js'
 import { readFileSync } from 'node:fs'
 import { buildVendorPayload, buildTagline, cleanSolutions, cleanServices, servicesOf, missingRequired } from '../src/lib/vendorListingRules.js'
 import { VENDOR_CATEGORIES, isVendorCategory } from '../config/salesCardCategories.ts'
@@ -106,8 +107,10 @@ test.describe('룰 유닛', () => {
 })
 
 async function base(page, { start = null } = {}) {
+  // 업체 신규 등록도 로그인 계정의 공통 API create로 저장된다. 이 mock이 외부 요청을 가로채므로 먼저 설치하고 뒤에 Gemini·시세 mock을 등록한다.
+  await seedSession(page, { id: TEST_ACTOR })
+  const mock = await installListingCutoverMock(page, { actorId: TEST_ACTOR })
   await mockGemini(page); await mockMarketData(page)
-  await seedSession(page, { id: 'vendor-user' })
   await page.addInitScript((s) => {
     localStorage.setItem('modu_device_id', 'vendor-dev')
     localStorage.setItem('modu_user_profile', JSON.stringify({ category: 'business' }))
@@ -116,15 +119,7 @@ async function base(page, { start = null } = {}) {
   await page.route(`${REST}/**`, r => r.request().method() === 'GET'
     ? r.fulfill({ status: 200, contentType: 'application/json', body: '[]' })
     : r.fulfill({ status: 204, body: '' }))
-  const posted = []
-  await page.route(`${REST}/listings*`, r => {
-    if (r.request().method() === 'POST') {
-      posted.push(JSON.parse(r.request().postData()))
-      return r.fulfill({ status: 201, contentType: 'application/json', body: '[]' })
-    }
-    return r.fulfill({ status: 200, contentType: 'application/json', body: '[]' })
-  })
-  return posted
+  return mock
 }
 
 const START = { bizName: '한빛 공인중개사', bizNumber: '1234567890', verified: true, region: '서울 마포구 서교동 12-3', phone: '02-333-4444' }
@@ -155,7 +150,7 @@ test('④ 1단계: 업종·개업연도를 고르기 전에는 다음으로 못 
 })
 
 test('⑤ 5단계 완료 → listings 에 business 행이 실제로 저장된다', async ({ page }) => {
-  const posted = await base(page, { start: START })
+  const mock = await base(page, { start: START })
   await page.goto('/e1b/1')
   await page.getByTestId('vendor-category-consulting').click()
   await page.getByTestId('vendor-service-점포 중개').click()
@@ -173,28 +168,31 @@ test('⑤ 5단계 완료 → listings 에 business 행이 실제로 저장된다
   await page.waitForURL('**/e1b/4')
   await page.getByRole('button', { name: '다음 — 견적·문의 설정' }).click()
   await page.waitForURL('**/e1b/5')
+  await agreeListingTerms(page)
   await page.getByRole('button', { name: '노출 시작하기' }).click()
   await page.getByTestId('vendor-publish-confirm').click()
 
-  await expect.poll(() => posted.length).toBe(1)
-  const row = posted[0]
+  await expect.poll(() => mock.writes.length).toBe(1)
+  expect(mock.writes[0].operation).toBe('create')
+  expect(mock.writes[0].publication).toBe('published')
+  const row = mock.writes[0].payload
   expect(row.listing_type).toBe('business')
-  expect(row.status).toBe('published')
   expect(row.biz_category).toBe('consulting')
   expect(row.biz_services).toEqual(['점포 중개', '상가 중개'])
   expect(row.shop_name).toBe('한빛 공인중개사')
   expect(row.biz_phone).toBe('02-333-4444')
   expect(row.biz_founded).toBe(2019)
-  expect(row.device_id).toBe('vendor-dev')
+  expect(row).not.toHaveProperty('device_id') // 소유 기기는 서버가 정한다
   // 예전 더미가 섞여 들어가지 않는다
   expect(JSON.stringify(row)).not.toContain('서교동 인테리어')
 })
 
 test('⑥ 업종이 비면 저장하지 않고 안내한다 (POST 0건)', async ({ page }) => {
-  const posted = await base(page, { start: START })
+  const mock = await base(page, { start: START })
   await page.goto('/e1b/5')
+  await agreeListingTerms(page)
   await page.getByRole('button', { name: '노출 시작하기' }).click()
   await page.getByTestId('vendor-publish-confirm').click()
   await expect(page.getByTestId('vendor-publish-error')).toContainText('업종')
-  expect(posted).toHaveLength(0)
+  expect(mock.writes).toHaveLength(0)
 })

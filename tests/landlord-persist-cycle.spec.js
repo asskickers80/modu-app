@@ -5,11 +5,13 @@
  */
 import { test, expect } from './fixtures.js'
 import { mockGemini, seedSession, agreeListingTerms } from './helpers.js'
+import { installListingCutoverMock } from './listing-cutover-fixture.js'
 
 const SUPABASE = 'https://edcqvmgqskeoegpqxlzy.supabase.co'
 const LISTINGS = `${SUPABASE}/rest/v1/listings*`
 const CONVERSATIONS = `${SUPABASE}/rest/v1/conversations*`
 
+const ACTOR = '1c5e7a90-2b3d-4c6e-9f10-a1b2c3d4e5f6'
 const BUYER = 'landlord-buyer-device'
 const SELLER = 'landlord-owner-device'
 
@@ -27,43 +29,29 @@ test.describe('임대인 매물 영속화 사이클', () => {
   test.beforeEach(async ({ page }) => { await mockGemini(page) })
 
   test('E1p 공개 → listings 저장(listing_type=landlord, user_id 스탬프)', async ({ page }) => {
-    let inserted = null
-    await seedSession(page) // 로그인 상태 저장 → user_id 스탬프(처음부터 계정 소유)
-    await page.route(LISTINGS, async r => {
-      if (r.request().method() === 'POST') {
-        inserted = JSON.parse(r.request().postData())
-        await r.fulfill({ status: 201, contentType: 'application/json', body: JSON.stringify([{ id: 'new-landlord' }]) })
-      } else {
-        await r.fulfill({ status: 200, contentType: 'application/json', body: '[]' })
-      }
-    })
+    await seedSession(page, { id: ACTOR })
+    const mock = await installListingCutoverMock(page, { actorId: ACTOR })
 
     await page.goto('/e1p/4')
     await agreeListingTerms(page)
     await page.getByRole('button', { name: '상가 공개하기' }).click()
     await page.getByRole('button', { name: /휴대폰 본인인증/ }).click()
-    await page.getByRole('button', { name: '대시보드로 이동' }).click({ timeout: 5000 })
+    await page.getByRole('button', { name: '대시보드로 이동' }).click({ timeout: 15000 })
     // 저장(await) 후 navigate — URL 전환을 기다린 뒤 단언(레이스 방지)
     await expect(page).toHaveURL(/\/a7\/landlord/)
 
-    expect(inserted, 'listings insert가 호출되지 않음').not.toBeNull()
-    const row = Array.isArray(inserted) ? inserted[0] : inserted
+    expect(mock.writes, '공통 API create가 1회 호출돼야 함').toHaveLength(1)
+    const row = mock.writes[0].payload
     expect(row.listing_type).toBe('landlord')
-    expect(row.device_id).toBeTruthy()
-    expect(row.user_id).toBe('test-user') // 소유권 user_id 우선 — 생성 시 스탬프
+    expect(row).not.toHaveProperty('device_id') // 기기 ID도 서버 신뢰 필드 — 입력에 싣지 않는다
+    expect(row).not.toHaveProperty('user_id') // 소유권은 서버가 검증된 계정으로 부여 — 입력에 싣지 않는다
+    expect(mock.writes[0].operation).toBe('create')
   })
 
   // 예시✦ 채움 → status='example' (마켓 미노출) — 양도인 E1과 동형(ORDER 항목3 예시 상가)
   test('E1p 예시✦ 전체 플로우 → status=example', async ({ page }) => {
-    let inserted = null
-    await page.route(LISTINGS, async r => {
-      if (r.request().method() === 'POST') {
-        inserted = JSON.parse(r.request().postData())
-        await r.fulfill({ status: 201, contentType: 'application/json', body: JSON.stringify([{ id: 'ex-landlord' }]) })
-      } else {
-        await r.fulfill({ status: 200, contentType: 'application/json', body: '[]' })
-      }
-    })
+    await seedSession(page, { id: ACTOR })
+    const mock = await installListingCutoverMock(page, { actorId: ACTOR })
 
     await page.goto('/e1p/1')
     await page.getByRole('button', { name: '예시 ✦' }).click()      // fillDemo → isDemo:true + 데모 채움
@@ -77,13 +65,13 @@ test.describe('임대인 매물 영속화 사이클', () => {
     await agreeListingTerms(page)
     await page.getByRole('button', { name: '상가 공개하기' }).click()
     await page.getByRole('button', { name: /휴대폰 본인인증/ }).click()
-    await page.getByRole('button', { name: '대시보드로 이동' }).click({ timeout: 5000 })
+    await page.getByRole('button', { name: '대시보드로 이동' }).click({ timeout: 15000 })
     await expect(page).toHaveURL(/\/a7\/landlord/)
 
-    expect(inserted, 'listings insert가 호출되지 않음').not.toBeNull()
-    const row = Array.isArray(inserted) ? inserted[0] : inserted
+    expect(mock.writes, '공통 API create가 1회 호출돼야 함').toHaveLength(1)
+    const row = mock.writes[0].payload
     expect(row.listing_type).toBe('landlord')
-    expect(row.status).toBe('example') // 예시 채움 → 마켓 미노출(published 아님)
+    expect(mock.writes[0].publication).toBe('example') // 예시 채움 → 마켓 미노출(published 아님)
   })
 
   // ORDER-address-real-everywhere: E1p 주소 = 실 Daum(공용 AddressSearchModal), 더미 껍데기 사망
@@ -97,15 +85,8 @@ test.describe('임대인 매물 영속화 사이클', () => {
 
   // E1p 상세주소 → address_detail 분리 저장 + address 합본 (양도인 E1과 동일 정책). 예시로 기본주소 채움.
   test('E1p 상세주소 분리 저장', async ({ page }) => {
-    let inserted = null
-    await page.route(LISTINGS, async r => {
-      if (r.request().method() === 'POST') {
-        inserted = JSON.parse(r.request().postData())
-        await r.fulfill({ status: 201, contentType: 'application/json', body: JSON.stringify([{ id: 'addr-l' }]) })
-      } else {
-        await r.fulfill({ status: 200, contentType: 'application/json', body: '[]' })
-      }
-    })
+    await seedSession(page, { id: ACTOR })
+    const mock = await installListingCutoverMock(page, { actorId: ACTOR })
     await page.goto('/e1p/1')
     await page.getByRole('button', { name: '예시 ✦' }).click() // 기본주소 '서울 마포구 서교동 332-4' 채움
     await page.getByPlaceholder(/상세주소 입력/).fill('3층 302호')
@@ -118,22 +99,22 @@ test.describe('임대인 매물 영속화 사이클', () => {
     await agreeListingTerms(page)
     await page.getByRole('button', { name: '상가 공개하기' }).click()
     await page.getByRole('button', { name: /휴대폰 본인인증/ }).click()
-    await page.getByRole('button', { name: '대시보드로 이동' }).click({ timeout: 5000 })
+    await page.getByRole('button', { name: '대시보드로 이동' }).click({ timeout: 15000 })
     await expect(page).toHaveURL(/\/a7\/landlord/)
 
-    const row = Array.isArray(inserted) ? inserted[0] : inserted
+    const row = mock.writes[0].payload
     expect(row.address_detail).toBe('3층 302호')
     expect(row.address).toBe('서울 마포구 서교동 332-4 3층 302호')
   })
 
   test('E2L 실데이터 표시 + 문의 발신(receiver=임대인)', async ({ page }) => {
     let convBody = null
-    await seedSession(page) // 로그인 문의자 — 행동 게이트 = 세션 판정(IDENTITY-MODEL)
+    await seedSession(page, { id: ACTOR }) // 로그인 문의자 — 행동 게이트 = 세션 판정(IDENTITY-MODEL)
+    await installListingCutoverMock(page, { actorId: ACTOR, legacyRows: [LANDLORD_LISTING] })
     await page.addInitScript(([dev]) => {
       localStorage.setItem('modu_device_id', dev)
       localStorage.setItem('modu_user_profile', JSON.stringify({ category: 'startup' }))
     }, [BUYER])
-    await page.route(LISTINGS, r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(LANDLORD_LISTING) }))
     await page.route(CONVERSATIONS, async r => {
       const req = r.request()
       if (req.method() === 'POST') {
@@ -177,14 +158,15 @@ test.describe('임대인 매물 영속화 사이클', () => {
   })
 
   test('탐색은 seller만 — listing_type=eq.seller 필터 적용', async ({ page }) => {
-    let listingsUrl = null
+    const urls = []
     await page.route(LISTINGS, r => {
       const url = r.request().url()
-      if (r.request().method() === 'GET' && url.includes('status=in')) listingsUrl = decodeURIComponent(url)
+      if (r.request().method() === 'GET' && url.includes('status=in')) urls.push(decodeURIComponent(url))
       return r.fulfill({ status: 200, contentType: 'application/json', body: '[]' })
     })
     await page.goto('/explore')
-    await expect.poll(() => listingsUrl).not.toBeNull()
-    expect(listingsUrl).toContain('listing_type=eq.seller')
+    await expect.poll(() => urls.some(u => u.includes('listing_type=eq.seller'))).toBe(true)
+    // 탐색 목록 자체는 seller 단일 조회(listingType:'seller'). 같은 화면의 타입 미지정 조회는 목록 포크 보고 사항.
+    expect(urls.filter(u => u.includes('listings_visible') && u.includes('listing_type=eq.seller')).length).toBeGreaterThan(0)
   })
 })

@@ -8,7 +8,7 @@
  * 5. 완성도 채점에 업종 반영
  */
 import { test, expect } from './fixtures.js'
-import { mockGemini, mockMarketData, mockDailyContents } from './helpers.js'
+import { mockGemini, mockMarketData, mockDailyContents, rowsForUrl } from './helpers.js'
 import { calcScore, listingToScoreInput } from '../src/lib/completeness.js'
 import { industryLabel } from '../src/lib/categories.ts'
 
@@ -18,7 +18,7 @@ const LISTINGS = `${SUPABASE}/listings*`
 function mockListings(page, rows) {
   return page.route(LISTINGS, async route => {
     if (route.request().method() === 'GET') {
-      await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(rows) })
+      await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(rowsForUrl(rows, route.request().url())) })
     } else {
       await route.continue()
     }
@@ -122,21 +122,21 @@ test.describe('탐색 "같은 업종" 필터 — 대분류 기준', () => {
   test('프랜차이즈 매물과 직접 등록 매물이 같은 대분류면 매칭된다', async ({ page }) => {
     // 예전엔 biz_type 문자열 비교라 '외식 > 치킨' vs '치킨·피자'가 영원히 안 맞았다
     const mine = {
-      id: 'mine', device_id: 'me', status: 'published',
+      id: '6b000000-0000-4000-8000-00000000000a', listing_type: 'seller', device_id: 'me', status: 'published',
       biz_type: '외식 > 치킨', category_main: '요식업', category_sub: '치킨',
       address: '서울 마포구 서교동 1', shop_name: '내 치킨집', shop_name_public: true,
       franchise_brand_name: '모두치킨', is_franchise: true, image_urls: [], review_choices: {},
       created_at: '2026-07-19T00:00:00Z',
     }
     const other = {
-      id: 'other', device_id: 'someone', status: 'published',
+      id: '6b000000-0000-4000-8000-00000000000b', listing_type: 'seller', device_id: 'someone', status: 'published',
       biz_type: '한식', category_main: '요식업', category_sub: '한식',
       address: '부산 해운대구 우동 1', shop_name: '남의 한식집', shop_name_public: true,
       is_franchise: false, image_urls: [], review_choices: {},
       created_at: '2026-07-18T00:00:00Z',
     }
     const offCategory = {
-      id: 'off', device_id: 'someone', status: 'published',
+      id: '6b000000-0000-4000-8000-00000000000c', listing_type: 'seller', device_id: 'someone', status: 'published',
       biz_type: '카페·디저트', category_main: '카페·베이커리', category_sub: '카페·커피전문점',
       address: '서울 강남구 역삼동 1', shop_name: '남의 카페', shop_name_public: true,
       is_franchise: false, image_urls: [], review_choices: {},
@@ -151,7 +151,7 @@ test.describe('탐색 "같은 업종" 필터 — 대분류 기준', () => {
       const url = route.request().url()
       if (route.request().method() !== 'GET') return route.continue()
       // 내 매물 조회(device_id 필터)와 전체 조회를 구분
-      const body = url.includes('device_id=eq.me') ? [mine] : [mine, other, offCategory]
+      const body = rowsForUrl(url.includes('device_id=eq.me') ? [mine] : [mine, other, offCategory], url)
       await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body) })
     })
 
@@ -208,15 +208,16 @@ test.describe('시설 추천 — 신규 컬럼 기준', () => {
 // ─────────────────────────────────────────────────────────
 test.describe('홈 헤더 업종 표기', () => {
   const BASE = {
-    id: 'l1', shop_name: '테스트 가게', shop_name_public: true, status: 'published',
+    id: '6b000000-0000-4000-8000-00000000000d', listing_type: 'seller', shop_name: '테스트 가게', shop_name_public: true, status: 'published',
     address: '서울특별시 마포구 양화로 1', transfer_fee: '3000',
-    device_id: 'd', review_choices: {}, image_urls: [], interior_image_urls: [],
+    device_id: 'd-dev', review_choices: {}, image_urls: [], interior_image_urls: [],
     created_at: '2026-07-19T00:00:00Z',
   }
 
   test.beforeEach(async ({ page }) => {
     await mockGemini(page)
     await page.addInitScript(() => {
+      localStorage.setItem('modu_device_id', 'd-dev')
       localStorage.setItem('modu_user_profile', JSON.stringify({ category: 'seller', bizType: '패스트푸드', region: '경기' }))
     })
   })

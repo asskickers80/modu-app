@@ -8,7 +8,8 @@
  * 5. 탐색은 status=eq.published 쿼리 → example 자동 제외
  */
 import { test, expect } from './fixtures.js'
-import { mockGemini, passPublishGate, agreeListingTerms } from './helpers.js'
+import { mockGemini, passPublishGate, agreeListingTerms, seedSession } from './helpers.js'
+import { installListingCutoverMock, TEST_ACTOR } from './listing-cutover-fixture.js'
 
 const SUPABASE_LISTINGS = 'https://edcqvmgqskeoegpqxlzy.supabase.co/rest/v1/listings*'
 const SUPABASE_CONVERSATIONS = 'https://edcqvmgqskeoegpqxlzy.supabase.co/rest/v1/conversations*'
@@ -25,18 +26,14 @@ const READY_DRAFT = {
   aiDraft: { description: '초안', facility: '시설', salesAnalysis: null },
 }
 
-function captureInsert(page) {
-  const captured = { body: null }
-  page.route(SUPABASE_LISTINGS, async route => {
-    const req = route.request()
-    if (req.method() === 'POST') {
-      captured.body = JSON.parse(req.postData())
-      await route.fulfill({ status: 201, contentType: 'application/json', body: JSON.stringify([{ id: 'new-1' }]) })
-    } else {
-      await route.fulfill({ status: 200, contentType: 'application/json', body: '[]' })
-    }
-  })
-  return captured
+// 신규 등록은 로그인한 계정의 공통 API create로 저장된다 — 예시는 publication 'example'.
+async function captureInsert(page) {
+  await seedSession(page, { id: TEST_ACTOR })
+  const mock = await installListingCutoverMock(page, { actorId: TEST_ACTOR })
+  await page.route(SUPABASE_LISTINGS, route => route.request().method() === 'GET'
+    ? route.fulfill({ status: 200, contentType: 'application/json', body: '[]' })
+    : route.fulfill({ status: 400, contentType: 'application/json', body: '{}' }))
+  return mock
 }
 
 async function submitFromStep5(page, draft) {
@@ -55,15 +52,19 @@ test.describe('예시 등록 status=example', () => {
   })
 
   test('예시 채움(isDemo) 제출 → example', async ({ page }) => {
-    const captured = captureInsert(page)
+    const mock = await captureInsert(page)
     await submitFromStep5(page, { ...READY_DRAFT, isDemo: true })
-    expect(captured.body.status).toBe('example')
+    expect(mock.writes).toHaveLength(1)
+    expect(mock.writes[0]).toMatchObject({ operation: 'create', publication: 'example' })
+    expect(mock.rawWrites).toHaveLength(0)
   })
 
   test('일반 제출(isDemo 없음) → published 유지', async ({ page }) => {
-    const captured = captureInsert(page)
+    const mock = await captureInsert(page)
     await submitFromStep5(page, READY_DRAFT)
-    expect(captured.body.status).toBe('published')
+    expect(mock.writes).toHaveLength(1)
+    expect(mock.writes[0]).toMatchObject({ operation: 'create', publication: 'published' })
+    expect(mock.rawWrites).toHaveLength(0)
   })
 
   test('예시✦ 클릭 후 상호명 수정 → isDemo 해제', async ({ page }) => {
@@ -90,7 +91,7 @@ test.describe('예시 등록 status=example', () => {
       route.fulfill({
         status: 200, contentType: 'application/json',
         body: JSON.stringify([{
-          id: 'ex-1', shop_name: '예시 연습 매물', address: '서울 마포구', transfer_fee: '3000',
+          id: '3e000000-0000-4000-8000-0000000000e1', listing_type: 'seller', shop_name: '예시 연습 매물', address: '서울 마포구', transfer_fee: '3000',
           category_main: '요식업', category_sub: '분식', // 업종 재질문 비대상 — 이 스펙 관심사 아님
           transfer_type: 'full', image_urls: [], review_choices: {}, status: 'example',
           device_id: MY_DEVICE, created_at: new Date().toISOString(),
@@ -113,7 +114,7 @@ test.describe('예시 등록 status=example', () => {
       route.fulfill({
         status: 200, contentType: 'application/json',
         body: JSON.stringify({
-          id: 'ex-2', shop_name: '예시 배너 매물', address: '서울 마포구 서교동 1-1',
+          id: '01c53738-839f-4917-a12a-42426f4023eb', shop_name: '예시 배너 매물', address: '서울 마포구 서교동 1-1',
           deposit: '3000', monthly_rent: '200', transfer_fee: '2500', transfer_type: 'full',
           ai_draft: {}, review_choices: {}, edited_texts: {}, image_urls: [], facilities: [],
           status: 'example', device_id: MY_DEVICE, created_at: new Date().toISOString(),
@@ -121,7 +122,7 @@ test.describe('예시 등록 status=example', () => {
       }))
     await page.route('**/RTMSDataSvcNrgTrade/**', route => route.fulfill({ status: 500, body: 'err' }))
 
-    await page.goto('/e2/ex-2')
+    await page.goto('/e2/01c53738-839f-4917-a12a-42426f4023eb')
     await expect(page.getByText('예시 배너 매물')).toBeVisible()
     await expect(page.getByText(/예시 매물이에요 — 실제 등록하려면/)).toBeVisible()
     await expect(page.getByText('숨김 상태예요')).toHaveCount(0)

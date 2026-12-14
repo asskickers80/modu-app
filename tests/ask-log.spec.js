@@ -7,6 +7,7 @@
  * ⑬ 문의함 라벨·정렬 불변 ⑭ other 상위 50 ⑮ 솔트 회전 → 이전 해시 불일치
  */
 import { test, expect } from './fixtures.js'
+import { installListingCutoverMock } from './listing-cutover-fixture.js'
 import { mockGemini, mockMarketData, seedSession } from './helpers.js'
 import { readFileSync } from 'node:fs'
 import { askDue, notOpenedDue, purgeDue, aggregateFacts, topOtherQuestions, pseudonymOf, epochOf, ASK_BATCH_COPY } from '../api/_askBatch.js'
@@ -15,14 +16,16 @@ import { findCopyViolations } from '../scripts/lint-copy.mjs'
 
 const SUPABASE = 'https://edcqvmgqskeoegpqxlzy.supabase.co'
 const REST = `${SUPABASE}/rest/v1`
+const SELLER_UID = '4c5d6e7f-8091-4a2b-b3c4-d5e6f7a80b11'
+const BUYER_UID = '4c5d6e7f-8091-4a2b-b3c4-d5e6f7a80b12'
 const LISTING = {
-  id: 'ask-1', device_id: 'seller-dev', user_id: 'seller-user', listing_type: 'seller', status: 'published',
+  id: '4c5d6e7f-8091-4a2b-b3c4-d5e6f7a80b19', device_id: 'seller-dev', user_id: SELLER_UID, listing_type: 'seller', status: 'published',
   shop_name: '질문 카페', shop_name_public: true, address: '서울 마포구 서교동 332-4 1층', category_main: '카페·베이커리',
   deposit: '3000', monthly_rent: '200', transfer_fee: '2500', transfer_type: 'full', area: '33', floor: '1', views: 42,
   ai_draft: {}, review_choices: {}, edited_texts: {}, image_urls: [], facilities: [], created_at: new Date().toISOString(),
 }
 const LEDGER = (over = {}) => ({
-  id: 'led-1', listing_id: 'ask-1', device_id: 'buyer-dev', source: 'listing_ask', status: 'sent',
+  id: 'led-1', listing_id: '4c5d6e7f-8091-4a2b-b3c4-d5e6f7a80b19', device_id: 'buyer-dev', source: 'listing_ask', status: 'sent',
   ask_question_text: '직원은 몇 명이에요?', ask_owner_reply_text: null, ask_axis: 'labor',
   ask_expires_at: new Date(Date.now() + 7 * 864e5).toISOString(), created_at: new Date().toISOString(), ...over,
 })
@@ -36,7 +39,7 @@ test.describe('룰 유닛', () => {
     const purged = { ...rows[0], raw_text: null, pseudonym_id: null }
     expect(purged.topic_axis).toBe('hours')
     // ②③ facts 행에 원문·식별자 컬럼이 없고, 24시간 내 문의는 true 로 굳는다
-    const e = { id: 'e1', target_id: 'ask-1', topic_axis: 'labor', intent: 'owner_only', branch: 'owner', answered: false, ledger_id: 'led-1', created_at: new Date().toISOString(), raw_text: '직원은 몇 명이에요?', pseudonym_id: 'pabc' }
+    const e = { id: 'e1', target_id: '4c5d6e7f-8091-4a2b-b3c4-d5e6f7a80b19', topic_axis: 'labor', intent: 'owner_only', branch: 'owner', answered: false, ledger_id: 'led-1', created_at: new Date().toISOString(), raw_text: '직원은 몇 명이에요?', pseudonym_id: 'pabc' }
     const facts = aggregateFacts([e], [{ id: 'led-1', created_at: new Date().toISOString(), ask_replied_at: null, status: 'sent' }], [LISTING])
     expect(facts[0].converted_to_inquiry).toBe(true)
     for (const k of ['raw_text', 'pseudonym_id', 'user_id', 'device_id']) expect(Object.keys(facts[0])).not.toContain(k)
@@ -76,9 +79,10 @@ test.describe('룰 유닛', () => {
   })
 })
 
-async function base(page, { ledgers = [], listing = LISTING, device = 'seller-dev', profile = { category: 'seller' }, uid = 'seller-user', events = [] } = {}) {
+async function base(page, { ledgers = [], listing = LISTING, device = 'seller-dev', profile = { category: 'seller' }, uid = SELLER_UID, events = [] } = {}) {
   await mockGemini(page); await mockMarketData(page)
   await seedSession(page, { id: uid })
+  await installListingCutoverMock(page, { actorId: uid })
   await page.addInitScript(([d, p]) => { localStorage.setItem('modu_device_id', d); localStorage.setItem('modu_user_profile', JSON.stringify(p)) }, [device, profile])
   const st = { ledgers: [...ledgers], patched: [], notifs: [], convs: [], listingPatches: [], events: [...events] }
   await page.route(`${REST}/**`, r => r.request().method() === 'GET' ? r.fulfill({ status: 200, contentType: 'application/json', body: '[]' }) : r.fulfill({ status: 204, body: '' }))
@@ -143,7 +147,7 @@ test('⑤⑥⑨ 답장 → 안내 문구 → 전달 카드(원문 그대로) →
   // 질문자 화면 — 전달 카드
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } })
   const buyer = await ctx.newPage()
-  const bst = await base(buyer, { ledgers: [LEDGER({ status: 'replied', ask_owner_reply_text: reply, ask_relayed_at: new Date().toISOString() })], device: 'buyer-dev', profile: { category: 'startup' }, uid: 'buyer-user' })
+  const bst = await base(buyer, { ledgers: [LEDGER({ status: 'replied', ask_owner_reply_text: reply, ask_relayed_at: new Date().toISOString() })], device: 'buyer-dev', profile: { category: 'startup' }, uid: BUYER_UID })
   await buyer.goto('/a7/startup')
   const relay = buyer.getByTestId('ask-relay-card')
   await expect(relay).toContainText(ASK_COPY.relayTitle)
@@ -157,8 +161,8 @@ test('⑤⑥⑨ 답장 → 안내 문구 → 전달 카드(원문 그대로) →
 
 test('⑬ 문의함: 질문에서 온 대화에 "모두가 걸러낸 문의" 라벨, 순서는 그대로', async ({ page }) => {
   const convs = [
-    { id: 'c1', listing_id: 'ask-1', listing_name: '질문 카페', sender_id: 'buyer-dev', receiver_id: 'seller-dev', sender_name: '문의자', receiver_name: '양도인', created_at: new Date(Date.now() - 3600e3).toISOString(), updated_at: new Date(Date.now() - 3600e3).toISOString() },
-    { id: 'c2', listing_id: 'ask-1', listing_name: '질문 카페', sender_id: 'other-dev', receiver_id: 'seller-dev', sender_name: '다른 문의자', receiver_name: '양도인', created_at: new Date().toISOString(), updated_at: new Date().toISOString() },
+    { id: 'c1', listing_id: '4c5d6e7f-8091-4a2b-b3c4-d5e6f7a80b19', listing_name: '질문 카페', sender_id: 'buyer-dev', receiver_id: 'seller-dev', sender_name: '문의자', receiver_name: '양도인', created_at: new Date(Date.now() - 3600e3).toISOString(), updated_at: new Date(Date.now() - 3600e3).toISOString() },
+    { id: 'c2', listing_id: '4c5d6e7f-8091-4a2b-b3c4-d5e6f7a80b19', listing_name: '질문 카페', sender_id: 'other-dev', receiver_id: 'seller-dev', sender_name: '다른 문의자', receiver_name: '양도인', created_at: new Date().toISOString(), updated_at: new Date().toISOString() },
   ]
   await base(page, { ledgers: [LEDGER({ status: 'opened', conversation_id: 'c1' })] })
   await page.route(`${REST}/conversations*`, r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(convs) }))

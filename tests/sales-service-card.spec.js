@@ -113,7 +113,7 @@ async function setup(page, { profileExtra = {}, sales = [], vendors = [] } = {})
     if (r.request().method() === 'POST') { listingPosts.push(r.request().postData()); return r.fulfill({ status: 201, contentType: 'application/json', body: '[]' }) }
     const url = r.request().url()
     const m = url.match(/biz_category=eq\.(\w+)/)
-    return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(m ? vendors.filter(v => v.biz_category === m[1]) : []) })
+    return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(m ? vendors.filter(v => v.biz_category === m[1]) : url.includes('listing_type=eq.business') ? vendors : []) })
   })
   await page.addInitScript(extra => {
     localStorage.setItem('modu_device_id', 'svc-dev')
@@ -176,7 +176,7 @@ test('④ 카테고리 기업회원 0곳 → 그 칩 없음 + pending 기록, �
 
 test('④-2 기업회원 있으면 칩 표시 → 최대 3곳 + [더 보기]', async ({ page }) => {
   const vendors = Array.from({ length: 5 }, (_, i) => ({
-    id: `v${i}`, device_id: `vd${i}`, listing_type: 'business', status: 'published', biz_category: 'marketing',
+    id: `5d6e7f80-91a2-4b3c-8d4e-f5a6b7c8d9e${i}`, device_id: `vd${i}`, listing_type: 'business', status: 'published', biz_category: 'marketing',
     shop_name: `홍보업체 ${i}`, address: '서울 마포구 서교동 1', image_urls: [], biz_tags: [],
   }))
   await setup(page, { sales: entriesOf(56), vendors })

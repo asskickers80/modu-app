@@ -10,7 +10,7 @@ const LISTINGS = `${SUPABASE}/listings*`
 const DEV = 'dbe-dev'
 
 const PHOTO_ROW = {
-  id: 'ph-1', listing_type: 'landlord', deal_type: 'lease', status: 'published',
+  id: '9b100000-0000-4000-8000-000000000001', listing_type: 'landlord', deal_type: 'lease', status: 'published',
   address: '서울 마포구 서교동 500', floor: '1층', area: '40', deposit: '3000', monthly_rent: '200',
   ai_draft: { description: '저장 초안.' }, review_choices: { confirmedAt: '2026-07-29T00:00:00Z' }, edited_texts: {},
   image_urls: ['https://x.test/plan1.jpg', 'https://x.test/ext1.jpg'],
@@ -33,13 +33,13 @@ test.describe('1. 수정 모드 사진 보존', () => {
     await page.route(LISTINGS, async r => {
       if (r.request().method() === 'PATCH') {
         patched = JSON.parse(r.request().postData() || '{}')
-        return r.fulfill({ status: 200, contentType: 'application/json', body: '[]' })
+        return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ id: PHOTO_ROW.id, status: 'published', updated_at: '2026-12-14T00:00:00Z' }) })
       }
       return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(PHOTO_ROW) })
     })
 
     // 도면 단계 직접 진입 — 기존 사진이 그리드에 표시돼야 함
-    await page.goto('/e1p/3?edit=ph-1')
+    await page.goto('/e1p/3?edit=9b100000-0000-4000-8000-000000000001')
     await expect(page.getByTestId('floorplan-grid').locator('img')).toHaveCount(1)
     await expect(page.getByTestId('exterior-grid').locator('img')).toHaveCount(1)
 

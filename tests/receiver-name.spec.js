@@ -6,6 +6,7 @@
  * 3. owner_nickname 없는 옛 매물(null) → receiver_name = '양도자' 폴백
  */
 import { test, expect } from './fixtures.js'
+import { installListingCutoverMock, TEST_ACTOR, OTHER_ACTOR } from './listing-cutover-fixture.js'
 import { mockGemini, mockMarketData, seedInteriorPhotos, passPublishGate, seedSession, agreeListingTerms } from './helpers.js'
 
 const SUPABASE_LISTINGS = 'https://edcqvmgqskeoegpqxlzy.supabase.co/rest/v1/listings*'
@@ -14,6 +15,7 @@ const SUPABASE_MESSAGES = 'https://edcqvmgqskeoegpqxlzy.supabase.co/rest/v1/mess
 
 const LISTING = {
   id: 'eeeeeeee-ffff-0000-1111-333333333333',
+  listing_type: 'seller',
   shop_name: '주인 닉네임 카페',
   address: '서울 마포구 서교동 9-9',
   deposit: '3000',
@@ -72,27 +74,23 @@ test.describe('receiver_name 실명화', () => {
   test.beforeEach(async ({ page }) => {
     await mockMarketData(page)
     // 로그인 문의자 — 행동 게이트가 세션 판정으로 통일(IDENTITY-MODEL)돼 문의 흐름은 세션 필요.
-    await seedSession(page)
+    await seedSession(page, { id: OTHER_ACTOR })
     await page.addInitScript(() =>
       localStorage.setItem('modu_user_profile', JSON.stringify({ category: 'seller' })))
   })
 
-  test('매물 저장: 주인 닉네임 → owner_nickname 스냅샷 저장', async ({ page }) => {
+  test('매물 저장(공통 API): 클라이언트 owner_nickname은 create payload에 실리지 않는다', async ({ page }) => {
     await mockGemini(page)
     await page.addInitScript(() => {
       localStorage.setItem('modu_user_profile', JSON.stringify({
         category: 'seller', bizType: '카페·디저트', region: '서울', name: '김주인사장',
       }))
     })
-    let savedBody = null
-    await page.route(SUPABASE_LISTINGS, async route => {
-      if (route.request().method() === 'POST') {
-        savedBody = JSON.parse(route.request().postData())
-        await route.fulfill({ status: 201, contentType: 'application/json', body: JSON.stringify([{ id: 'new-id' }]) })
-      } else {
-        await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify([]) })
-      }
-    })
+    // 신규 등록은 로그인 계정으로 공통 API create에 저장된다. 외부 요청 가로채기보다 먼저 설치하고 뒤에 Gemini·시세 mock을 다시 등록한다.
+    await seedSession(page, { id: TEST_ACTOR })
+    const mock = await installListingCutoverMock(page, { actorId: TEST_ACTOR })
+    await mockGemini(page)
+    await mockMarketData(page)
 
     await page.goto('/e1/1')
     await page.getByRole('button', { name: /예시/ }).click()
@@ -105,9 +103,9 @@ test.describe('receiver_name 실명화', () => {
     await passPublishGate(page)
     await expect(page.getByText('매물이 공개됐어요!')).toBeVisible()
 
-    expect(savedBody, 'listings insert가 호출되지 않음').not.toBeNull()
-    const row = Array.isArray(savedBody) ? savedBody[0] : savedBody
-    expect(row.owner_nickname).toBe('김주인사장')
+    // 서버 계약상 owner_nickname은 클라이언트가 주장하는 값이라 create payload에 싣지 않는다(MANAGED_FORM_ONLY_CLAIMS).
+    expect(mock.writes, '공통 API create가 1회 호출되지 않음').toHaveLength(1)
+    expect(mock.writes[0].payload).not.toHaveProperty('owner_nickname')
   })
 
   test('문의: owner_nickname 있는 매물 → receiver_name = 닉네임', async ({ page }) => {

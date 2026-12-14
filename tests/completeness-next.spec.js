@@ -13,7 +13,7 @@ import { SELLER_ITEMS, BADGE_THRESHOLD } from '../config/completeness.ts'
 
 const SUPABASE = 'https://edcqvmgqskeoegpqxlzy.supabase.co'
 const FULL = {
-  id: 'c-1', device_id: 'c-dev', status: 'published', shop_name: '완성 카페', shop_name_public: true,
+  id: 'd7e8f9a0-b1c2-4d3e-8f4a-5b6c7d8e9f01', device_id: 'c-dev', listing_type: 'seller', status: 'published', shop_name: '완성 카페', shop_name_public: true,
   address: '서울 마포구 서교동 1', area: '33', deposit: '3000', monthly_rent: '200', transfer_fee: '2500', transfer_type: 'full',
   category_main: '카페·베이커리', sales_proof: true, image_urls: ['a.jpg', 'b.jpg', 'c.jpg'], review_choices: {}, created_at: new Date().toISOString(),
 }
@@ -82,7 +82,7 @@ test('① UI: 양도인 홈 — 사진 없는 매물이면 "다음 1개" 카드(
   await expect(card.getByTestId('completeness-next-line')).toHaveText("사진을 올리면 완성도 78→90점 · '충실한 매물' 배지가 붙어요")
   await expect(card.getByTestId('photo-slot-note')).toHaveCount(0) // ② 슬롯 미달
   await card.click()
-  await expect(page).toHaveURL(/\/e1\/3\?edit=c-1$/)
+  await expect(page).toHaveURL(/\/e1\/3\?edit=d7e8f9a0-b1c2-4d3e-8f4a-5b6c7d8e9f01$/)
 
   rows[0] = FULL
   await page.goto('/a7/seller')
@@ -93,15 +93,15 @@ test('① UI: 양도인 홈 — 사진 없는 매물이면 "다음 1개" 카드(
 test('③ 문의 전송 → high_value_action(kind=inquiry) 이벤트 1건', async ({ page }) => {
   await mockGemini(page)
   await mockMarketData(page)
-  await seedSession(page)
+  await seedSession(page, { id: 'e8f9a0b1-c2d3-4e4f-9a5b-6c7d8e9f0a12' })
   await page.addInitScript(() => localStorage.setItem('modu_user_profile', JSON.stringify({ category: 'startup' })))
-  const listing = { ...FULL, id: 'hv-1', device_id: 'seller-dev', ai_draft: {}, edited_texts: {} }
-  await page.route(`${SUPABASE}/rest/v1/listings*`, r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(listing) }))
+  const listing = { ...FULL, id: 'b091a6ad-9e33-42f4-a007-22e5a667d614', device_id: 'seller-dev', ai_draft: {}, edited_texts: {} }
+  await page.route(`${SUPABASE}/rest/v1/listings*`, r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify((r.request().headers()['accept'] ?? '').includes('vnd.pgrst.object') ? listing : [listing]) }))
   await page.route(`${SUPABASE}/rest/v1/conversations*`, r => {
     const m = r.request().method()
     if (m === 'POST') return r.fulfill({ status: 201, contentType: 'application/json', body: JSON.stringify({ id: 'conv-hv' }) })
     if (r.request().url().includes('sender_id=eq.')) return r.fulfill({ status: 200, contentType: 'application/json', body: '[]' })
-    return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ id: 'conv-hv', listing_id: 'hv-1', listing_name: '완성 카페', sender_id: 'x', receiver_id: 'seller-dev', sender_name: '문의자', receiver_name: '양도자' }) })
+    return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ id: 'conv-hv', listing_id: 'b091a6ad-9e33-42f4-a007-22e5a667d614', listing_name: '완성 카페', sender_id: 'x', receiver_id: 'seller-dev', sender_name: '문의자', receiver_name: '양도자' }) })
   })
   await page.route(`${SUPABASE}/rest/v1/messages*`, r => r.fulfill({ status: 200, contentType: 'application/json', body: '[]' }))
   const events = []
@@ -109,13 +109,13 @@ test('③ 문의 전송 → high_value_action(kind=inquiry) 이벤트 1건', asy
     if (r.request().method() === 'POST') events.push(JSON.parse(r.request().postData() || '{}'))
     return r.fulfill({ status: 201, contentType: 'application/json', body: '[]' })
   })
-  await page.goto('/e2/hv-1')
+  await page.goto('/e2/b091a6ad-9e33-42f4-a007-22e5a667d614')
   await page.getByRole('button', { name: 'DM으로 문의하기' }).click()
   await page.getByRole('button', { name: 'DM 대화 시작하기' }).click()
   await expect(page).toHaveURL(/\/d4\/chat\/conv-hv/)
   await expect.poll(() => events.filter(e => e.event_name === 'high_value_action').length).toBe(1)
   const hv = events.find(e => e.event_name === 'high_value_action')
-  expect(hv.payload).toMatchObject({ kind: 'inquiry', from: 'search', listing_id: 'hv-1' })
+  expect(hv.payload).toMatchObject({ kind: 'inquiry', from: 'search', listing_id: 'b091a6ad-9e33-42f4-a007-22e5a667d614' })
   expect(hv.payload.session_id).toMatch(/^s_/)
 })
 
@@ -125,7 +125,7 @@ async function setupBusiness(page, { regions }) {
     ? r.fulfill({ status: 200, contentType: 'application/json', body: '[]' })
     : r.fulfill({ status: 204, body: '' }))
   await page.route(`${SUPABASE}/rest/v1/listings*`, r => r.fulfill({ status: 200, contentType: 'application/json',
-    body: JSON.stringify([{ id: 'v-re', device_id: 'biz-dev', listing_type: 'business', status: 'published', biz_category: 'consulting', shop_name: '테스트 공인' }]) }))
+    body: JSON.stringify([{ id: 'f9a0b1c2-d3e4-4f50-8a6b-7c8d9e0f1a23', device_id: 'biz-dev', listing_type: 'business', status: 'published', biz_category: 'consulting', shop_name: '테스트 공인' }]) }))
   await page.route(`${SUPABASE}/rest/v1/inquiry_ledger*`, r => r.fulfill({ status: 200, contentType: 'application/json',
     body: JSON.stringify(regions.map(region => ({ region, created_at: new Date().toISOString() }))) }))
   await page.addInitScript(() => {

@@ -15,6 +15,7 @@ const MY_DEVICE = 'snap-device'
 
 const ROW = {
   id: 'aaaaaaaa-1111-2222-3333-444444444444',
+  listing_type: 'seller',
   shop_name: '스냅샷 카페',
   address: '서울 마포구 서교동 400-1 1층',
   floor: '1', area: '33', deposit: '3000', monthly_rent: '200', maintenance: '10',
@@ -41,7 +42,8 @@ test('E1 무변경 수정 저장: 사진 3컬럼·소개글 보존 + status 미�
   await page.route(SUPABASE_LISTINGS, async route => {
     if (route.request().method() === 'PATCH') {
       patched = JSON.parse(route.request().postData() || '{}')
-      return route.fulfill({ status: 200, contentType: 'application/json', body: '[]' })
+      // 기존 자료 수정 확인 응답: 수정 행의 id·상태·시각 한 건
+      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ id: ROW.id, status: ROW.status, updated_at: new Date().toISOString() }) })
     }
     return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(ROW) })
   })

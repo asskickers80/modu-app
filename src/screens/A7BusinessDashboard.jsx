@@ -11,7 +11,8 @@ import { useProfileRouteSync } from '../hooks/useProfileRouteSync'
 import { ModuMark } from '../components/ModuMark'
 import BottomNav from '../components/BottomNav'
 import { getProfile } from '../lib/userProfile'
-import { supabase, getDeviceId } from '../lib/supabase'
+import { useAuth } from '../contexts/AuthContext'
+import { ownerListingQuery } from '../lib/listingClient.js'
 import { countPhoneInquiries } from '../lib/inquiryLedger'
 import ComingSoon from '../components/common/ComingSoon'
 import DemandSignalCard from '../components/DemandSignalCard'
@@ -198,10 +199,14 @@ export default function A7BusinessDashboard() {
   const [phoneCount, setPhoneCount] = useState(null)
   const [isRealestate, setIsRealestate] = useState(false) // 수요 신호 카드 대상(중개·컨설팅 카테고리)
   const [vendors, setVendors] = useState([]) // 내 업체 목록 — 시세 문의 '지금 찾는 분' (2026-09-11 파트 C4)
+  const { user: listingUser } = useAuth()
+  // 내 업체 — 공통 매물 API(관리형) + 기존 자료(레거시). 조회 오류면 업체·문의 건수를 비워 둔다(가짜 0건 표시 없음).
   useEffect(() => {
     let alive = true
-    supabase.from('listings').select('*').eq('device_id', getDeviceId()).eq('listing_type', 'business')
-      .then(({ data }) => {
+    setVendors([]); setIsRealestate(false); setPhoneCount(null)
+    ownerListingQuery({ listingType: 'business' })
+      .then(({ data, error }) => {
+        if (error) throw error
         const rows = data ?? []
         if (alive) { setIsRealestate(rows.some(r => r.biz_category === 'consulting')); setVendors(rows) }
         return countPhoneInquiries(rows.map(r => r.id))
@@ -209,7 +214,7 @@ export default function A7BusinessDashboard() {
       .then(n => { if (alive) setPhoneCount(n) })
       .catch(() => {})
     return () => { alive = false }
-  }, [])
+  }, [listingUser?.id])
 
   return (
     <div className="h-screen flex flex-col overflow-hidden" {...profileSwipe}>

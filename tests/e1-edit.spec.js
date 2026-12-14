@@ -43,6 +43,7 @@ const EDIT_ROW = {
   sales_proof: false,
   facilities: [],
   device_id: MY_DEVICE,
+  listing_type: 'seller',
   status: 'published',
   created_at: new Date().toISOString(),
 }
@@ -84,7 +85,7 @@ test.describe('E1 수정 모드', () => {
       const req = route.request()
       if (req.method() === 'PATCH') {
         patchUrl = req.url()
-        await route.fulfill({ status: 204, body: '' })
+        await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ id: EDIT_ROW.id, status: 'published', updated_at: '2026-12-14T00:00:00Z' }) })
       } else if (req.method() === 'POST') {
         insertCount++
         await route.fulfill({

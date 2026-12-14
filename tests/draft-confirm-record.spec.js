@@ -126,7 +126,7 @@ test.describe('홈 가이드 3단계 — 확인 기록으로 완료', () => {
     }, ME)
 
     const row = {
-      id: 'l1', device_id: ME, status: 'published',
+      id: '3b1d0000-0000-4000-8000-000000000001', listing_type: 'seller', device_id: ME, status: 'published',
       shop_name: '확인 테스트', shop_name_public: true,
       address: '서울 마포구 서교동 332-4', transfer_fee: '3000', transfer_type: 'full',
       category_main: '카페·베이커리', category_sub: '카페·커피전문점', biz_type: '카페·커피전문점',

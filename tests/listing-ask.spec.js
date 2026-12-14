@@ -22,7 +22,7 @@ import { findPricingSortViolations } from '../scripts/lint-pricing.mjs'
 const SUPABASE = 'https://edcqvmgqskeoegpqxlzy.supabase.co'
 const REST = `${SUPABASE}/rest/v1`
 const L = (over = {}) => ({
-  id: 'ask-1', device_id: 'seller-dev', user_id: 'seller-user', listing_type: 'seller', status: 'published',
+  id: '29d038e4-94be-463e-abb1-9b81d200ce84', device_id: 'seller-dev', user_id: '9e0d0000-0000-4000-8000-000000000005', listing_type: 'seller', status: 'published',
   shop_name: '질문 카페', shop_name_public: true, address: '서울 마포구 서교동 332-4 1층', category_main: '카페·베이커리',
   deposit: '3000', monthly_rent: '200', transfer_fee: '2500', transfer_type: 'full', area: '33', floor: '1',
   ai_draft: {}, review_choices: {}, edited_texts: {}, image_urls: [], facilities: [], created_at: new Date(Date.now() - 5 * 864e5).toISOString(), ...over,
@@ -62,18 +62,18 @@ test.describe('룰 유닛', () => {
     const ctx = askContext(L(), { ...CTX, fieldSources: sources })
     expect(ctx.floor).toBeUndefined()   // auto → 재료 아님
     expect(ctx.area).toBe('33')
-    expect(routeListingQuestion('listing', 'ask-1', '몇 층이에요?', ctx).branch).toBe('owner')
+    expect(routeListingQuestion('listing', '29d038e4-94be-463e-abb1-9b81d200ce84', '몇 층이에요?', ctx).branch).toBe('owner')
   })
 
   test('⑥⑦⑧ 라우팅: 시세 → ③ / 화이트리스트 → ① / 그 외 → ② , 금지 문장만 폐기', () => {
     const ctx = askContext(L(), CTX)
-    expect(routeListingQuestion('listing', 'ask-1', '적정 권리금이 얼마예요?', ctx).branch).toBe('price')
-    expect(routeListingQuestion('listing', 'ask-1', '여기 팔릴까요?', ctx).branch).toBe('price')
-    const data = routeListingQuestion('listing', 'ask-1', '합정역에서 걸어서 몇 분이에요?', ctx)
+    expect(routeListingQuestion('listing', '29d038e4-94be-463e-abb1-9b81d200ce84', '적정 권리금이 얼마예요?', ctx).branch).toBe('price')
+    expect(routeListingQuestion('listing', '29d038e4-94be-463e-abb1-9b81d200ce84', '여기 팔릴까요?', ctx).branch).toBe('price')
+    const data = routeListingQuestion('listing', '29d038e4-94be-463e-abb1-9b81d200ce84', '합정역에서 걸어서 몇 분이에요?', ctx)
     expect(data.branch).toBe('data'); expect(data.fields).toContain('station_distance')
     expect(buildAnswer(data.fields, ctx).text).toContain('6분')
     expect(buildAnswer(data.fields, ctx).basis).toContain('기준일')
-    expect(routeListingQuestion('listing', 'ask-1', '직원은 몇 명이에요?', ctx).branch).toBe('owner')
+    expect(routeListingQuestion('listing', '29d038e4-94be-463e-abb1-9b81d200ce84', '직원은 몇 명이에요?', ctx).branch).toBe('owner')
     expect(classifyAxis('배달 비중이 어떻게 돼요?')).toBe('delivery')
     // 금지 표현이 섞이면 그 문장만 사라진다
     expect(sanitizeAnswer('1층이에요. 권리금은 적정합니다.')).toBe('1층이에요.')
@@ -104,7 +104,7 @@ test.describe('룰 유닛', () => {
     const old = new Date(Date.now() - 91 * 864e5).toISOString()
     expect(purgeDue([{ id: 'x', raw_text: 'q', created_at: old }, { id: 'y', raw_text: 'q', created_at: new Date().toISOString() }]).map(r => r.id)).toEqual(['x'])
     expect(hoursBand(3)).toBe('lt6'); expect(hoursBand(null)).toBe('none')
-    const ev = { id: 'e1', target_id: 'ask-1', topic_axis: 'hours', intent: 'owner_only', branch: 'owner', answered: false, ledger_id: 'g1', created_at: new Date().toISOString() }
+    const ev = { id: 'e1', target_id: '29d038e4-94be-463e-abb1-9b81d200ce84', topic_axis: 'hours', intent: 'owner_only', branch: 'owner', answered: false, ledger_id: 'g1', created_at: new Date().toISOString() }
     const facts = aggregateFacts([ev, { ...ev, id: 'e2' }], [{ id: 'g1', created_at: new Date().toISOString(), ask_replied_at: new Date(Date.now() + 2 * 36e5).toISOString(), status: 'opened' }], [L()])
     expect(facts).toHaveLength(1)
     expect(facts[0]).toMatchObject({ topic_axis: 'hours', branch: 'owner', converted_to_inquiry: true, owner_replied: true, opened_to_dm: true, count: 2 })
@@ -125,7 +125,7 @@ test.describe('룰 유닛', () => {
 
 async function base(page, { listing = L(), events = [], sources = [] } = {}) {
   await mockGemini(page); await mockMarketData(page)
-  await seedSession(page, { id: 'buyer-user' })
+  await seedSession(page, { id: '9e0d0000-0000-4000-8000-000000000002' })
   await page.addInitScript(([d, p]) => { localStorage.setItem('modu_device_id', d); localStorage.setItem('modu_user_profile', JSON.stringify(p)) }, ['buyer-dev', { category: 'startup' }])
   const st = { events: [...events], ledgers: [], notifs: [], examples: [] }
   await page.route(`${REST}/**`, r => r.request().method() === 'GET' ? r.fulfill({ status: 200, contentType: 'application/json', body: '[]' }) : r.fulfill({ status: 204, body: '' }))
@@ -160,7 +160,7 @@ async function base(page, { listing = L(), events = [], sources = [] } = {}) {
 
 test('⑤ 매물 상세 질문 섹션: 예시는 placeholder 로만 돌고, 입력을 시작하면 사라진다 (입력창은 빈 상태로 시작)', async ({ page }) => {
   await base(page)
-  await page.goto('/e2/ask-1')
+  await page.goto('/e2/29d038e4-94be-463e-abb1-9b81d200ce84')
   const sec = page.getByTestId('ask-section')
   await expect(sec).toBeVisible()
   await expect(sec.getByTestId('ask-notice')).toHaveText(ASK_COPY.sectionNotice)
@@ -174,7 +174,7 @@ test('⑤ 매물 상세 질문 섹션: 예시는 placeholder 로만 돌고, 입�
 
 test('⑦ 화이트리스트 밖 질문 → ② 로 분류되고 [물어봐 주세요] 노출, 이 시점에 DM 없음', async ({ page }) => {
   const st = await base(page)
-  await page.goto('/e2/ask-1')
+  await page.goto('/e2/29d038e4-94be-463e-abb1-9b81d200ce84')
   const sec = page.getByTestId('ask-section')
   await sec.getByTestId('ask-input').fill('직원은 몇 명이에요?')
   await sec.getByTestId('ask-submit').click()
@@ -184,7 +184,7 @@ test('⑦ 화이트리스트 밖 질문 → ② 로 분류되고 [물어봐 주�
   await expect(sec.getByTestId('ask-owner-sent')).toHaveText(ASK_COPY.ownerSent)
   expect(st.conv).toBeUndefined()
   await expect.poll(() => st.ledgers.length).toBe(1)
-  expect(st.ledgers[0]).toMatchObject({ source: 'listing_ask', status: 'sent', listing_id: 'ask-1', ask_question_text: '직원은 몇 명이에요?', ask_axis: 'labor' })
+  expect(st.ledgers[0]).toMatchObject({ source: 'listing_ask', status: 'sent', listing_id: '29d038e4-94be-463e-abb1-9b81d200ce84', ask_question_text: '직원은 몇 명이에요?', ask_axis: 'labor' })
   expect(st.ledgers[0].conversation_id ?? null).toBeNull()
   await expect.poll(() => st.notifs.length).toBe(1)
   expect(st.notifs[0]).toMatchObject({ type: 'ask_owner_question', title: ASK_COPY.ownerCardTitle })
@@ -193,7 +193,7 @@ test('⑦ 화이트리스트 밖 질문 → ② 로 분류되고 [물어봐 주�
 
 test('⑥ 시세·권리금 질문 → 답하지 않고 모두에 시세 물어보기 시트로', async ({ page }) => {
   const st = await base(page)
-  await page.goto('/e2/ask-1')
+  await page.goto('/e2/29d038e4-94be-463e-abb1-9b81d200ce84')
   const sec = page.getByTestId('ask-section')
   await sec.getByTestId('ask-input').fill('적정 권리금이 얼마예요?')
   await sec.getByTestId('ask-submit').click()
@@ -205,9 +205,9 @@ test('⑥ 시세·권리금 질문 → 답하지 않고 모두에 시세 물어�
 
 test('⑩ 하루 상한(10) 도달 → 상한 안내만, 질문 섹션은 그대로 보인다', async ({ page }) => {
   const today = new Date().toISOString()
-  const many = Array.from({ length: ASK.DAILY_LIMIT_PER_LISTING }, (_, i) => ({ id: `e${i}`, target_id: 'ask-1', created_at: today, topic_axis: 'hours', intent: 'owner_only', branch: 'owner' }))
+  const many = Array.from({ length: ASK.DAILY_LIMIT_PER_LISTING }, (_, i) => ({ id: `e${i}`, target_id: '29d038e4-94be-463e-abb1-9b81d200ce84', created_at: today, topic_axis: 'hours', intent: 'owner_only', branch: 'owner' }))
   await base(page, { events: many })
-  await page.goto('/e2/ask-1')
+  await page.goto('/e2/29d038e4-94be-463e-abb1-9b81d200ce84')
   const sec = page.getByTestId('ask-section')
   await sec.getByTestId('ask-input').fill('쉬는 날은 언제예요?')
   await sec.getByTestId('ask-submit').click()

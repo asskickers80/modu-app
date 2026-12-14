@@ -24,7 +24,7 @@ const restoredKeys = (src, fnName) => {
 test('E1(양도인): 저장 payload 전 필드가 수정 역매핑에 복원된다', () => {
   const step5 = fs.readFileSync('src/screens/e1/E1Step5.jsx', 'utf8')
   const comp = fs.readFileSync('src/lib/completeness.js', 'utf8')
-  const keys = payloadKeys(step5, /const payload = \{([\s\S]*?)\n    \}/)
+  const keys = payloadKeys(step5, /const payload = cachedPayload \?\? \{([\s\S]*?)\n    \}/)
   const restored = restoredKeys(comp, 'listingToContext')
   const missing = keys.filter(k => !restored.has(k) && !DERIVED.has(k))
   expect(missing, `역매핑 누락: ${missing.join(', ')}`).toEqual([])

@@ -1,12 +1,16 @@
+import { detailListingQuery, isManagedListing } from '../lib/listingClient.js'
+import { copyListingSource } from '../lib/listingSource.js'
+import { isMissingSingleRow } from '../lib/publicDataErrors'
+import ManagedListingView from '../components/ManagedListingView'
 import { useState, useEffect, useRef } from 'react'
 import { displayTitle } from '../lib/listingTitle'
 import useSafeBack, { homePath } from '../hooks/useSafeBack'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { useToast } from '../hooks/useToast'
 import Toast from '../components/Toast'
-import { supabase, getDeviceId } from '../lib/supabase'
+import { supabase } from '../lib/supabase'
 import { isOwnerOf } from '../lib/ownership'
-import { softDeleteListing } from '../lib/listingStatus'
+import { softDeleteListing, updateListingStatus } from '../lib/listingStatus'
 import DeleteListingDialog from '../components/DeleteListingDialog'
 import CloseFlowSheet from '../components/CloseFlowSheet'
 import PeerStatsCard from '../components/PeerStatsCard'
@@ -104,16 +108,26 @@ export default function E2PropertyDetail() {
   const [listing, setListing] = useState(null)
   const [loading, setLoading] = useState(true)
   const [notFound, setNotFound] = useState(false)
+  const [loadProblem, setLoadProblem] = useState(false) // 조회 실패 — 없는 매물과 구분해 [다시 시도]를 보인다
+  const [loadAttempt, setLoadAttempt] = useState(0)
   const [responseHours, setResponseHours] = useState(null) // "보통 h시간 안에 답해요" — 이력 5건 이상일 때만
   const [showDm, setShowDm] = useState(false)
   const [statusBusy, setStatusBusy] = useState(false)
   const [showCloseFlow, setShowCloseFlow] = useState(false) // 마감 흐름 시트 (close-flow-peer-stats)
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false)
 
+  // 화면(id·계정)이 바뀐 뒤 늦게 끝난 변경이 다른 화면에 반영되지 않도록 현재 화면 표식을 비교한다.
+  const scopeRef = useRef('')
+  scopeRef.current = id + '|' + (user?.id ?? '')
+  const scopeNow = () => { const mine = scopeRef.current; return () => scopeRef.current === mine }
+
   // 매물 내리기(소프트 삭제) — status='deleted', 되돌릴 수 없음. E2L과 동일 정책(공용 lib).
   const handleDelete = async () => {
     setShowDeleteConfirm(false)
+    if (listing?.id !== id) return
+    const stillHere = scopeNow()
     const { error } = await softDeleteListing(listing.id)
+    if (!stillHere()) return
     if (error) { showToast('내리기에 실패했어요. 다시 시도해 주세요.'); return }
     showToast('매물을 내렸어요')
     navigate('/a7/seller', { replace: true })
@@ -135,14 +149,19 @@ export default function E2PropertyDetail() {
   const bookmarked = watch.watched
 
   useEffect(() => {
-    supabase
-      .from('listings_visible') // DB 마스킹 뷰 — quiet 매물은 소유자·개별 공개 대상만 전체를 본다 (2026-09-12 파트 B3)
-      .select('*')
-      .eq('id', id)
-      .single()
+    let active = true
+    setLoading(true)
+    setListing(null)
+    setNotFound(false)
+    setLoadProblem(false)
+    detailListingQuery(id)
       .then(({ data, error }) => {
-        if (error || !data) {
-          // 존재하지 않는 id(옛 더미 t1~t8 포함) → not found 처리
+        if (!active) return
+        if (error) {
+          // 없는 매물(404)만 '찾을 수 없어요'. 인증·네트워크·서버 오류는 다시 시도할 수 있게 구분한다.
+          if (isMissingSingleRow(error)) setNotFound(true)
+          else setLoadProblem(true)
+        } else if (!data) {
           setNotFound(true)
         } else if (data.status === 'draft') {
           // 초안은 상세 화면이 아니라 등록 이어하기로 (게시 전 매물)
@@ -157,9 +176,9 @@ export default function E2PropertyDetail() {
           // 비공개 컬럼은 상세 화면에서 쓰지 않으므로 클라이언트 객체에서 떼어낸다.
           // (네트워크 레벨 완전 차단은 RLS 몫 — PROGRESS 보안 부채 참조)
           const { business_number, bizno_verified_at, ...safe } = data // eslint-disable-line no-unused-vars
-          setListing(safe)
-          // 본인 매물이 아닌 경우에만 조회수 증가 (views 컬럼 미존재 시 조용히 실패)
-          if (!isOwnerOf(data, user?.id)) {
+          setListing(copyListingSource(safe, data))
+          // 본인 매물이 아닌 레거시 매물만 조회수 증가 (관리형 매물의 조회수는 서버 집계 전까지 올리지 않는다)
+          if (!isManagedListing(data) && !isOwnerOf(data, user?.id)) {
             supabase.from('listings')
               .update({ views: (data.views ?? 0) + 1 })
               .eq('id', id)
@@ -168,26 +187,28 @@ export default function E2PropertyDetail() {
         }
         setLoading(false)
       })
-  }, [id, user?.id]) // user 로드 후 소유 판정(isOwnerOf user_id) 재평가 — 렌더 isOwner와 일치
+      .catch(() => { if (active) { setLoadProblem(true); setLoading(false) } })
+    return () => { active = false }
+  }, [id, user?.id, loadAttempt]) // user 로드 후 소유 판정(isOwnerOf user_id) 재평가 — 렌더 isOwner와 일치
 
   // 주변 실거래 컨텍스트 — 실데이터(dataSource 'api')일 때만 카드 표시, 실패·더미는 숨김
   // 응답 시간(파트 A7) — 이 양도인의 첫 답장 이력 중앙값, 5건 미만이면 표시 안 함
   useEffect(() => {
-    if (!listing?.device_id || isOwnerOf(listing, user?.id)) return
+    if (!listing?.device_id || isManagedListing(listing) || isOwnerOf(listing, user?.id)) return
     let alive = true
     fetchResponseHours(listing.device_id).then(hs => { if (alive) setResponseHours(medianResponseHours(hs)) })
     return () => { alive = false }
   }, [listing?.device_id]) // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
-    if (!listing?.id) return
+    if (!listing?.id || isManagedListing(listing)) return
     let alive = true
     fetchFieldSources(listing.id).then(m => { if (alive) setFieldSourceMap(m ?? {}) })
     return () => { alive = false }
   }, [listing?.id])
 
   useEffect(() => {
-    if (!listing?.address) return
+    if (!listing?.address || isManagedListing(listing)) return
     fetchMarketData({ address: listing.address, area: listing.area })
       .then(({ priceData, districtData }) => {
         if (priceData?.dataSource === 'api' && priceData.transactionCount > 0) {
@@ -201,9 +222,9 @@ export default function E2PropertyDetail() {
   // 문의 게이트에서 가입하고 돌아온 경우(?contact=1) 문의 시트를 자동으로 다시 연다.
   // 단 돌아와 보니 본인 매물이면(소유자 모드) 문의는 무의미 → 열지 않는다.
   useEffect(() => {
-    if (!listing) return
+    if (!listing || isManagedListing(listing)) return // 관리형 매물의 직접 문의는 준비 중
     if (searchParams.get('contact') === '1' && !isOwnerOf(listing, user?.id)) setShowDm(true)
-  }, [listing, searchParams])
+  }, [listing, searchParams, user?.id])
 
   // 열람은 비로그인 개방. 행동(문의=DM)만 [F] 게이트 — 역할 미확정/방문자는 가입 유도.
   const handleContact = () => {
@@ -247,8 +268,25 @@ export default function E2PropertyDetail() {
     )
   }
 
+  // ── 조회 실패 (없는 매물과 구분) ──
+  if (loadProblem) {
+    return (
+      <div className="h-screen flex flex-col items-center justify-center px-6 gap-5 text-center" role="alert">
+        <div className="text-[40px]">⚠️</div>
+        <p className="text-t17 font-bold text-gray-900">매물을 불러오지 못했어요</p>
+        <p className="text-t14 text-gray-500 leading-relaxed">잠시 후 다시 시도해 주세요</p>
+        <button onClick={() => setLoadAttempt(n => n + 1)}
+          className="w-full max-w-xs py-4 rounded-2xl text-t15 font-bold text-white"
+          style={{ backgroundColor: NAVY }}>
+          다시 시도
+        </button>
+        <button onClick={safeBack} className="text-t14 text-gray-500 min-h-11">돌아가기</button>
+      </div>
+    )
+  }
+
   // ── 매물 없음 ──
-  if (notFound) {
+  if (notFound || !listing) {
     return (
       <div className="h-screen flex flex-col items-center justify-center px-6 gap-5 text-center">
         <div className="text-[40px]">🔍</div>
@@ -272,20 +310,44 @@ export default function E2PropertyDetail() {
 
   // 상태 전환 — A7 더보기 시트와 같은 규칙·같은 소유권 조건
   const changeStatus = async (next, msg) => {
+    if (listing?.id !== id) return
+    const stillHere = scopeNow()
     setStatusBusy(true)
-    const { error } = await supabase
-      .from('listings')
-      .update({ status: next, updated_at: new Date().toISOString() })
-      .eq('id', listing.id)
-      .eq('device_id', getDeviceId())
+    const { error } = await updateListingStatus(listing.id, next)
+    if (!stillHere()) return
     setStatusBusy(false)
     if (error) {
       showToast('상태 변경에 실패했어요. 다시 시도해 주세요.')
       return
     }
-    setListing(l => ({ ...l, status: next }))
+    setListing(l => copyListingSource({ ...l, status: next }, l))
     showToast(msg)
   }
+
+  // 관리형(공통 API) 매물 — 공개 응답에 없는 항목은 지어내지 않는 전용 화면. 소유자는 정보 수정·상태 변경.
+  if (isManagedListing(listing)) return (
+    <ManagedListingView row={listing} viewerIsOwner={isOwner} busy={statusBusy} onBack={safeBack}
+      onEdit={() => navigate('/e1/1?edit=' + encodeURIComponent(listing.id))}
+      onStatus={async (next, consent) => {
+        if (listing.id !== id) return false
+        const stillHere = scopeNow()
+        setStatusBusy(true)
+        try {
+          const { error } = await updateListingStatus(listing.id, next, { consent })
+          if (!stillHere()) return false
+          if (error) throw error
+          if (next === 'deleted') { navigate('/a7/seller', { replace: true }); return true }
+          const result = await detailListingQuery(listing.id)
+          if (!stillHere()) return false
+          if (result.error) throw result.error
+          setListing(result.data)
+          return true
+        } catch (error) {
+          if (stillHere()) showToast(error?.message || '변경하지 못했어요. 다시 확인해 주세요.')
+          throw error
+        } finally { if (stillHere()) setStatusBusy(false) }
+      }} />
+  )
 
   // 전환 규칙: published ↔ negotiating, 숨기기 ↔ 공개. 거래 종료(팔림 포함)는
   // '매물 내리기' 마감 흐름 하나로 통일 — 별도 '거래 완료' 버튼 없음 (close-flow-peer-stats).

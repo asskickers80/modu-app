@@ -6,12 +6,13 @@
  * 3. 0건 → 조건 풀기 카드(2026-09-21)
  */
 import { test, expect } from './fixtures.js'
+import { rowsForUrl } from './helpers.js'
 
 const SUPABASE_LISTINGS = 'https://edcqvmgqskeoegpqxlzy.supabase.co/rest/v1/listings*'
 
 // 완성도 높음(65점): 주소+상호+면적+보증금·월세+권리금+양도방식
 const HIGH_SCORE = {
-  id: 'high-score-id',
+  id: '11111111-1111-4111-8111-111111111111',
   shop_name: '고완성 카페',
   address: '서울 마포구 서교동 1-1',
   area: '33',
@@ -27,7 +28,7 @@ const HIGH_SCORE = {
 
 // 완성도 낮음(30점): 주소+상호만. created_at은 더 최신
 const LOW_SCORE = {
-  id: 'low-score-id',
+  id: '22222222-2222-4222-8222-222222222222',
   shop_name: '저완성 매물',
   address: '서울 강남구 역삼동 2-2',
   area: '',
@@ -47,7 +48,7 @@ function mockListings(page, rows) {
       await route.fulfill({
         status: 200,
         contentType: 'application/json',
-        body: JSON.stringify(rows),
+        body: JSON.stringify(rowsForUrl(rows, route.request().url())),
       })
     } else {
       await route.continue()

@@ -41,15 +41,11 @@ export function sortVendors(list, origin = null) {
  */
 export async function fetchVendorsFor({ category, region, regionSub, origin = null }) {
   try {
-    const { supabase } = await import('./supabase')
-    const { data, error } = await supabase
-      .from('listings')
-      .select('id, device_id, shop_name, image_urls, biz_tagline, biz_tags, biz_category, biz_phone, address, latitude, longitude')
-      .eq('listing_type', 'business')
-      .eq('status', 'published')
-      .eq('biz_category', category)
-      .limit(50)
-    if (error || !Array.isArray(data)) return null
+    // 공통 매물 API(관리형) + 기존 자료. 관리형 공개 행은 분류·상호가 없으면 아래에서 걸러진다(추정하지 않는다).
+    const { publicListings } = await import('./listingClient.js')
+    const data = (await publicListings({ listingType: 'business' }))
+      .filter(r => r.status === 'published' && r.biz_category === category && typeof r.shop_name === 'string' && r.shop_name.trim())
+      .slice(0, 50)
     const list = data
       .filter(r => matchesRegion(r.address, { region, regionSub }))
       .map(r => ({

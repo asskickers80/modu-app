@@ -15,7 +15,7 @@ const SUPABASE_LISTINGS = 'https://edcqvmgqskeoegpqxlzy.supabase.co/rest/v1/list
 const SUPABASE_DAILY = 'https://edcqvmgqskeoegpqxlzy.supabase.co/rest/v1/daily_contents*'
 
 const MOCK_LISTING = {
-  id: 'test-listing-uuid-001',
+  id: '88888888-8888-4888-8888-888888888888',
   shop_name: '테스트 분식집',
   category_main: '요식업', category_sub: '분식', // 업종 재질문 비대상 — 이 스펙 관심사 아님
   transfer_fee: '1500',
@@ -28,7 +28,10 @@ const MOCK_LISTING = {
   created_at: new Date().toISOString(),
 }
 
-function mockListings(page, rows) {
+async function mockListings(page, rows, { seedDevice = true } = {}) {
+  // 공통 API 경유 내 목록은 기기 ID로 소유를 다시 확인한다 — 목 매물의 기기와 같게 맞추고 거래 유형을 채운다
+  if (seedDevice) await page.addInitScript(() => localStorage.setItem('modu_device_id', 'test-device-id'))
+  rows = rows.map(r => ({ listing_type: 'seller', ...r }))
   return page.route(SUPABASE_LISTINGS, async route => {
     if (route.request().method() === 'GET') {
       await route.fulfill({
@@ -278,7 +281,7 @@ test.describe('신규 기기 회귀 — localStorage 빈 상태', () => {
   test('비보안 컨텍스트(crypto.randomUUID 없음): 백지 크래시 없이 렌더 + UUID 폴백', async ({ page }) => {
     // 폰에서 http://IP:5173 접속 시 조건 재현 — randomUUID 제거
     await page.addInitScript(() => { delete Crypto.prototype.randomUUID })
-    await mockListings(page, [])
+    await mockListings(page, [], { seedDevice: false })
     await page.goto('/a7/seller')
 
     // 수정 전에는 getDeviceId throw → React 트리 언마운트(백지 화면)였음

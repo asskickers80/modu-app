@@ -4,7 +4,8 @@
  * 원칙: 매물은 하나, 노출은 여럿 — 홈은 자기 축 매물만(listing_type 필터).
  */
 import { test, expect } from './fixtures.js'
-import { mockGemini, agreeListingTerms } from './helpers.js'
+import { mockGemini, agreeListingTerms, seedSession } from './helpers.js'
+import { installListingCutoverMock } from './listing-cutover-fixture.js'
 
 const SUPABASE = 'https://edcqvmgqskeoegpqxlzy.supabase.co/rest/v1'
 const LISTINGS = `${SUPABASE}/listings*`
@@ -23,15 +24,13 @@ async function runE1pToGate(page) {
 }
 
 test('E1p 공개 저장: "대시보드로 이동" 더블탭에도 INSERT 1회 (행 복제 금지)', async ({ page }) => {
+  const ACTOR = '3a4b5c6d-7e8f-4091-a2b3-c4d5e6f70819'
+  await seedSession(page, { id: ACTOR })
+  const mock = await installListingCutoverMock(page, { actorId: ACTOR })
   await mockGemini(page)
-  let inserts = 0
-  await page.route(LISTINGS, async r => {
-    if (r.request().method() === 'POST') {
-      inserts++
-      await new Promise(res => setTimeout(res, 250)) // 저장 지연 — 더블탭 틈을 재현
-      return r.fulfill({ status: 201, contentType: 'application/json', body: '[{"id":"dup-1"}]' })
-    }
-    return r.fulfill({ status: 200, contentType: 'application/json', body: '[]' })
+  await page.route('**/functions/v1/listings-core*', async r => { // 저장 지연 — 더블탭 틈을 재현
+    if (r.request().postDataJSON()?.operation === 'create') await new Promise(res => setTimeout(res, 250))
+    return r.fallback()
   })
   // 지오코딩 지연 — 실기기에서 더블탭이 끼던 구간
   await page.route('**/api/geocode', async r => {
@@ -47,7 +46,8 @@ test('E1p 공개 저장: "대시보드로 이동" 더블탭에도 INSERT 1회 (�
   await goBtn.click({ force: true, timeout: 300 }).catch(() => {})
   await expect(page).toHaveURL(/\/a7\/landlord/, { timeout: 10000 })
   await page.waitForTimeout(500) // 늦은 두 번째 INSERT가 있다면 잡히게
-  expect(inserts, `INSERT ${inserts}회 — 행 복제 발생`).toBe(1)
+  const inserts = mock.writes.filter(w => w.operation === 'create').length
+  expect(inserts, `create ${inserts}회 — 행 복제 발생`).toBe(1)
 })
 
 test('양도인 홈 조회: listing_type=seller 필터 필수 (landlord 행 미노출)', async ({ page }) => {

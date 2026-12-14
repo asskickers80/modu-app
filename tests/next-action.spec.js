@@ -100,7 +100,7 @@ async function setupOperating(page, { sales = [], listings = [], vendors = [], p
   await page.route(`${SUPABASE}/rest/v1/listings*`, r => {
     const url = r.request().url()
     const m = url.match(/biz_category=eq\.(\w+)/)
-    const body = m ? vendors.filter(v => v.biz_category === m[1]) : url.includes('category_main=eq.') ? listings : []
+    const body = m ? vendors.filter(v => v.biz_category === m[1]) : url.includes('listing_type=eq.business') ? vendors : url.includes('category_main=eq.') ? listings : []
     return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body) })
   })
   const ledger = []
@@ -158,7 +158,7 @@ test('② UI: lease 150일 → 다음 달 준비 카드 → 체크리스트 5줄
 })
 
 const salesDrop = Array.from({ length: 56 }, (_, i) => ({ sale_date: back(i), revenue: i < 30 ? 780000 : 1000000 }))
-const VENDOR = { id: 'v1', device_id: 'vendor-dev', listing_type: 'business', status: 'published', biz_category: 'marketing', shop_name: '서교 홍보', address: '서울 마포구 서교동 1', image_urls: [], biz_tags: [] }
+const VENDOR = { id: '0b1c2d3e-4f50-4a61-8b72-93a4b5c6d7e8', device_id: 'vendor-dev', listing_type: 'business', status: 'published', biz_category: 'marketing', shop_name: '서교 홍보', address: '서울 마포구 서교동 1', image_urls: [], biz_tags: [] }
 
 async function openInquiry(page, geminiBody) {
   await setupOperating(page, { sales: salesDrop, vendors: [VENDOR] })

@@ -7,14 +7,14 @@
  * 기대: myListing 로드 후 → 칩 클릭 → sellerFilter 변경 → 결과 필터링
  */
 import { test, expect } from './fixtures.js'
-import { mockDailyContents } from './helpers.js'
+import { mockDailyContents, rowsForUrl } from './helpers.js'
 
 const SUPABASE = 'https://edcqvmgqskeoegpqxlzy.supabase.co/rest/v1'
 const FAKE_DEVICE_ID = 'test-device-explore-001'
 
 // 카페 매물 (나의 업종과 동일)
 const CAFE_LISTING = {
-  id: 'cafe-01',
+  id: 'a0000001-0000-4000-8000-000000000001',
   shop_name: '강남 카페',
   biz_type: '카페·디저트',
   address: '서울 마포구 서교동 10-1',
@@ -32,7 +32,7 @@ const CAFE_LISTING = {
 
 // 다른 업종 매물
 const OTHER_LISTING = {
-  id: 'other-01',
+  id: 'a0000002-0000-4000-8000-000000000002',
   shop_name: '강남 치킨집',
   biz_type: '치킨·구이',
   address: '서울 강남구 역삼동 5-5',
@@ -50,7 +50,7 @@ const OTHER_LISTING = {
 
 // 나의 매물 (device_id 쿼리에 응답)
 const MY_LISTING = {
-  id: 'my-listing-01',
+  id: 'a0000003-0000-4000-8000-000000000003',
   shop_name: '내 카페',
   biz_type: '카페·디저트',
   address: '서울 마포구 서교동 332-4',
@@ -61,7 +61,7 @@ const MY_LISTING = {
 
 /** myListing 쿼리 네트워크 검증 — device_id 필터 포함 확인 */
 test.describe('탐색 myListing 쿼리 네트워크 검증', () => {
-  test('myListing 쿼리 URL에 device_id 필터와 status=in. 필터가 포함된다', async ({ page }) => {
+  test('myListing 쿼리 URL에 device_id 필터가 포함된다', async ({ page }) => {
     await mockDailyContents(page)
 
     let capturedUrl = null
@@ -74,7 +74,7 @@ test.describe('탐색 myListing 쿼리 네트워크 검증', () => {
         capturedUrl = url
         await route.fulfill({ status: 200, contentType: 'application/json', body: '[]' })
       } else {
-        await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify([CAFE_LISTING]) })
+        await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(rowsForUrl([CAFE_LISTING], route.request().url())) })
       }
     })
 
@@ -91,7 +91,7 @@ test.describe('탐색 myListing 쿼리 네트워크 검증', () => {
     // device_id 필터가 실제로 쿼리 URL에 포함되어야 함
     expect(capturedUrl, 'myListing 쿼리가 전혀 발생하지 않음').not.toBeNull()
     expect(capturedUrl, 'device_id=eq. 필터 누락').toContain('device_id=eq.')
-    expect(capturedUrl, 'status=in. 필터 누락').toContain('status=in.')
+    // 상태(공개·협의중·숨김) 거름은 공통 매물 API 전환 뒤 앱이 읽은 뒤에 한다 — 아래 '수정 후' 케이스가 그 동작을 검사
 
     // 결과 없음 → 3개 칩 전부 비활성
     await expect(page.getByRole('button', { name: '우리 동네' })).toBeDisabled()
@@ -124,13 +124,13 @@ test.describe('탐색 시장조사 필터 칩', () => {
         await route.fulfill({
           status: 200,
           contentType: 'application/json',
-          body: JSON.stringify([MY_LISTING]),
+          body: JSON.stringify(rowsForUrl([MY_LISTING], route.request().url())),
         })
       } else {
         await route.fulfill({
           status: 200,
           contentType: 'application/json',
-          body: JSON.stringify([CAFE_LISTING, OTHER_LISTING]),
+          body: JSON.stringify(rowsForUrl([CAFE_LISTING, OTHER_LISTING], route.request().url())),
         })
       }
     })
@@ -193,7 +193,7 @@ test.describe('탐색 시장조사 필터 칩', () => {
         await route.fulfill({
           status: 200,
           contentType: 'application/json',
-          body: JSON.stringify([CAFE_LISTING, OTHER_LISTING]),
+          body: JSON.stringify(rowsForUrl([CAFE_LISTING, OTHER_LISTING], route.request().url())),
         })
       }
     })
@@ -218,13 +218,13 @@ test.describe('탐색 시장조사 필터 칩', () => {
     await page.route(`${SUPABASE}/listings*`, async route => {
       const url = route.request().url()
       if (url.includes('device_id=eq.')) {
-        // status=in.(published,hidden) 필터를 통과하는 매물 없음
-        await route.fulfill({ status: 200, contentType: 'application/json', body: '[]' })
+        // 소유 매물이 example 하나뿐 — 앱이 읽은 뒤 상태 거름(published/negotiating/hidden)에서 제외되어야 한다
+        await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(rowsForUrl([{ ...MY_LISTING, status: 'example' }], url)) })
       } else {
         await route.fulfill({
           status: 200,
           contentType: 'application/json',
-          body: JSON.stringify([CAFE_LISTING, OTHER_LISTING]),
+          body: JSON.stringify(rowsForUrl([CAFE_LISTING, OTHER_LISTING], route.request().url())),
         })
       }
     })

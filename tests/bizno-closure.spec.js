@@ -7,12 +7,14 @@
  * ④ 방문자 쿼리에 business_number 미노출
  */
 import { test, expect } from './fixtures.js'
-import { mockGemini, mockMarketData, agreeListingTerms } from './helpers.js'
+import { mockGemini, mockMarketData, agreeListingTerms, seedSession } from './helpers.js'
+import { installListingCutoverMock, TEST_ACTOR } from './listing-cutover-fixture.js'
 import { normalizeBizno, formatBizno, isValidBiznoFormat } from '../src/lib/bizno.js'
 import { gateResultFromStatus } from '../api/_ntsBusinessman.js'
 
 const SUPABASE = 'https://edcqvmgqskeoegpqxlzy.supabase.co/rest/v1'
 const ME = 'bizno-device'
+const CLOSED_ID = '3f0d6a4e-5c1b-4f2a-9a58-7d1e2b9c4a10'
 
 // 체크섬 통과 번호를 코드로 만든다 (테스트가 임의 번호에 흔들리지 않도록)
 function makeValidBizno(prefix9) {
@@ -63,7 +65,10 @@ test.describe('공개 게이트 — 진위확인', () => {
     facilities: [], salesProof: false,
   }
 
+  // 신규 등록은 로그인한 계정으로 공통 API(create)에 저장된다. 공통 API 목을 먼저 설치해야 뒤에 등록하는 mock이 우선한다.
   async function setup(page, verifyResult) {
+    await seedSession(page, { id: TEST_ACTOR })
+    const mock = await installListingCutoverMock(page, { actorId: TEST_ACTOR })
     await mockGemini(page)
     await mockMarketData(page)
     await page.addInitScript(([id, d]) => {
@@ -78,6 +83,7 @@ test.describe('공개 게이트 — 진위확인', () => {
       await page.route('**/api/verify-bizno', r =>
         r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ result: verifyResult }) }))
     }
+    return mock
   }
 
   async function openGate(page) {
@@ -89,45 +95,40 @@ test.describe('공개 게이트 — 진위확인', () => {
   }
 
   test('불일치("등록되지 않은 번호") → 공개 차단', async ({ page }) => {
-    let writes = 0
-    await setup(page, 'mismatch')
-    await page.route(`${SUPABASE}/listings*`, r => {
-      if (r.request().method() !== 'GET') writes++
-      r.fulfill({ status: 200, contentType: 'application/json', body: '[]' })
-    })
+    const mock = await setup(page, 'mismatch')
 
     await openGate(page)
     await expect(page.getByTestId('bizno-error')).toContainText(/등록되지 않았거나 폐업/)
     await page.waitForTimeout(300)
-    expect(writes, '불일치인데 저장됨').toBe(0)
+    // 공개 저장(공통 API)은 0건. 서버 초안(status=draft 직접 저장)은 공개가 아니므로 허용하되, 공개 상태 쓰기는 없어야 한다.
+    expect(mock.writes, '불일치인데 공개 저장됨').toHaveLength(0)
+    expect(mock.rawWrites.filter(w => w.body?.status !== 'draft'), '불일치인데 공개 상태로 저장됨').toHaveLength(0)
   })
 
   test('API 장애(5xx) → 미검증 표식 + 공개 허용 (완화안)', async ({ page }) => {
-    let inserted = null
-    await setup(page, '__down__')
-    await page.route(`${SUPABASE}/listings*`, r => {
-      if (r.request().method() === 'POST') inserted = JSON.parse(r.request().postData() ?? '{}')
-      r.fulfill({ status: 200, contentType: 'application/json', body: '[]' })
-    })
+    const mock = await setup(page, '__down__')
 
     await openGate(page)
     await expect(page.getByText('매물이 공개됐어요!')).toBeVisible()
+    expect(mock.writes).toHaveLength(1)
+    const inserted = mock.writes[0].payload
+    expect(mock.writes[0].operation).toBe('create')
     expect(inserted.business_number).toBe(GOOD_BIZNO)
-    expect(inserted.bizno_verified_at, '장애인데 검증 시각이 찍힘').toBeNull()
+    // 공통 API 계약: 검증 시각은 클라이언트 주장이라 보내지 않는다 — 장애 시 검증됐다는 표식이 어디에도 실리지 않는다
+    expect(inserted, '장애인데 검증 시각이 실림').not.toHaveProperty('bizno_verified_at')
   })
 
   test('정상(verified) → 공개 + 검증 시각 기록', async ({ page }) => {
-    let inserted = null
-    await setup(page, 'verified')
-    await page.route(`${SUPABASE}/listings*`, r => {
-      if (r.request().method() === 'POST') inserted = JSON.parse(r.request().postData() ?? '{}')
-      r.fulfill({ status: 200, contentType: 'application/json', body: '[]' })
-    })
+    const mock = await setup(page, 'verified')
 
     await openGate(page)
     await expect(page.getByText('매물이 공개됐어요!')).toBeVisible()
+    expect(mock.writes).toHaveLength(1)
+    const inserted = mock.writes[0].payload
+    expect(mock.writes[0].operation).toBe('create')
     expect(inserted.business_number).toBe(GOOD_BIZNO)
-    expect(inserted.bizno_verified_at, '검증됐는데 시각이 없음').not.toBeNull()
+    // 공통 API 계약: 국세청 확인 결과는 서버가 기록할 사실이며 클라이언트가 시각을 주장해 보내지 않는다
+    expect(inserted, '검증 시각을 클라이언트가 주장함').not.toHaveProperty('bizno_verified_at')
   })
 
   test('형식 오류 → 조회 없이 즉시 차단', async ({ page }) => {
@@ -150,7 +151,7 @@ test.describe('공개 게이트 — 진위확인', () => {
 // ─────────────────────────────────────────── ③ 폐업 확인 카드
 test.describe('홈 폐업 확인 카드 3택', () => {
   const CLOSED = {
-    id: 'l1', device_id: ME, status: 'hidden',
+    id: CLOSED_ID, listing_type: 'seller', device_id: ME, status: 'hidden',
     shop_name: '폐업 테스트', shop_name_public: true,
     address: '서울 마포구 서교동 332-4', transfer_fee: '3000', transfer_type: 'full',
     category_main: '카페·베이커리', category_sub: '카페·커피전문점', biz_type: '카페·커피전문점',
@@ -169,7 +170,11 @@ test.describe('홈 폐업 확인 카드 3택', () => {
     await page.route(`${SUPABASE}/conversations*`, r => r.fulfill({ status: 200, contentType: 'application/json', body: '[]' }))
     await page.route(`${SUPABASE}/messages*`, r => r.fulfill({ status: 200, contentType: 'application/json', body: '[]' }))
     await page.route(`${SUPABASE}/listings*`, r => {
-      if (r.request().method() === 'PATCH') { onPatch?.(JSON.parse(r.request().postData() ?? '{}')); return r.fulfill({ status: 200, contentType: 'application/json', body: '[]' }) }
+      if (r.request().method() === 'PATCH') {
+        const body = JSON.parse(r.request().postData() ?? '{}')
+        onPatch?.(body)
+        return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ id: CLOSED_ID, status: body.status ?? CLOSED.status, updated_at: body.updated_at ?? new Date().toISOString() }) })
+      }
       const single = (r.request().headers()['accept'] ?? '').includes('vnd.pgrst.object')
       r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(single ? CLOSED : [CLOSED]) })
     })
@@ -183,8 +188,8 @@ test.describe('홈 폐업 확인 카드 3택', () => {
   })
 
   test('① 양도 완료 → completed + resolved 기록', async ({ page }) => {
-    let patch = null
-    await setup(page, p => { patch = p })
+    let patch = {}
+    await setup(page, p => { patch = { ...patch, ...p } })
     await page.goto('/a7/seller')
     await page.getByTestId('closure-complete').click()
 
@@ -194,8 +199,8 @@ test.describe('홈 폐업 확인 카드 3택', () => {
   })
 
   test('② 시설·집기 계속 → published + 양도방식 갱신', async ({ page }) => {
-    let patch = null
-    await setup(page, p => { patch = p })
+    let patch = {}
+    await setup(page, p => { patch = { ...patch, ...p } })
     await page.goto('/a7/seller')
     await page.getByTestId('closure-continue').click()
 
@@ -206,8 +211,8 @@ test.describe('홈 폐업 확인 카드 3택', () => {
   })
 
   test('③ 내리기 → hidden 유지 + resolved 기록', async ({ page }) => {
-    let patch = null
-    await setup(page, p => { patch = p })
+    let patch = {}
+    await setup(page, p => { patch = { ...patch, ...p } })
     await page.goto('/a7/seller')
     await page.getByTestId('closure-keep-hidden').click()
 

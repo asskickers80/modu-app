@@ -51,7 +51,7 @@ test('camelCase 초안 키의 폴백 배선: location_spot ↔ locationSpot (양
 const SUPABASE = 'https://edcqvmgqskeoegpqxlzy.supabase.co/rest/v1'
 test('E2: 재생성으로 만든 입지 블록(ai_draft.locationSpot)이 광고에 표시된다', async ({ page }) => {
   const ROW = {
-    id: 'br-1', listing_type: 'seller', status: 'published',
+    id: '6c151709-8326-42f6-80f3-dcf655814eb6', listing_type: 'seller', status: 'published',
     shop_name: '검증 카페', shop_name_public: true, address: '서울 마포구 서교동 447-5',
     transfer_fee: '3000', transfer_type: 'full',
     ai_draft: { description: '설명문.', facility: '시설.', locationSpot: '1층 코너 자리로 주차가 가능합니다.' },
@@ -64,7 +64,7 @@ test('E2: 재생성으로 만든 입지 블록(ai_draft.locationSpot)이 광고�
   await expect(spot).toContainText('1층 코너 자리로 주차가 가능합니다.')
   await expect(page.getByTestId('section-tab-spot')).toBeVisible() // 섹션 탭 연동
   // 비공개 존중
-  const hidden = { ...ROW, id: 'br-2', item_visibility: { location_spot: false } }
+  const hidden = { ...ROW, id: 'f48986a2-163e-4a4b-8776-68f496e384c6', item_visibility: { location_spot: false } }
   await page.route(`${SUPABASE}/listings*`, r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(hidden) }))
   await page.goto(`/e2/${hidden.id}`)
   await expect(page.getByTestId('e2-location-spot')).toHaveCount(0)

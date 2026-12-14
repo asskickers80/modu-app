@@ -18,20 +18,21 @@ const ONBOARDING = { category: 'seller', bizType: '패스트푸드', region: '�
 const BASE = {
   transfer_fee: '3000', transfer_type: 'full', status: 'published',
   shop_name_public: true, image_urls: [], interior_image_urls: [],
-  device_id: 'header-device', review_choices: {},
+  device_id: 'header-device', review_choices: {}, listing_type: 'seller',
 }
 // 다음(Daum) 우편번호 API 정식명 포맷
 const WONJU = {
-  ...BASE, id: 'l-wonju', shop_name: '원주 가게', biz_type: '치킨·피자',
+  ...BASE, id: '5b1c0a10-0000-4000-8000-000000000001', shop_name: '원주 가게', biz_type: '치킨·피자',
   address: '강원특별자치도 원주시 시청로 1', created_at: '2026-07-10T00:00:00.000Z',
 }
 const SEOUL = {
-  ...BASE, id: 'l-seoul', shop_name: '서울 가게', biz_type: '카페·디저트',
+  ...BASE, id: '5b1c0a10-0000-4000-8000-000000000002', shop_name: '서울 가게', biz_type: '카페·디저트',
   address: '서울특별시 마포구 양화로 1', created_at: '2026-07-19T00:00:00.000Z',
 }
 
 function seed(page, profile = ONBOARDING) {
   return page.addInitScript(p => {
+    localStorage.setItem('modu_device_id', 'header-device')
     localStorage.setItem('modu_user_profile', JSON.stringify(p))
   }, profile)
 }

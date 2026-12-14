@@ -2,7 +2,7 @@
  * 통합 오더 P0 후속 — 홈(창업 피드)·내 관심: 조회 오류 ≠ 비어 있음
  */
 import { test, expect } from './fixtures.js'
-import { mockGemini, mockMarketData } from './helpers.js'
+import { mockGemini, mockMarketData, rowsForUrl } from './helpers.js'
 
 const REST = 'https://edcqvmgqskeoegpqxlzy.supabase.co/rest/v1'
 const json = (body, status = 200) => ({ status, contentType: 'application/json', body: JSON.stringify(body) })
@@ -22,7 +22,7 @@ test.describe('창업 홈 피드', () => {
     await base(page)
     let fail = true
     await page.route(`${REST}/listings_visible*`, r => fail ? r.fulfill(json({ message: 'boom' }, 500))
-      : r.fulfill(json([{ id: 'x1', listing_type: 'seller', status: 'published', shop_name: '복구 카페', shop_name_public: true, address: '서울 마포구 서교동 1-1', transfer_fee: '2000', image_urls: [], review_choices: {}, created_at: '2026-07-01T00:00:00Z' }])))
+      : r.fulfill(json(rowsForUrl([{ id: '44444444-4444-4444-8444-444444444444', listing_type: 'seller', status: 'published', shop_name: '복구 카페', shop_name_public: true, address: '서울 마포구 서교동 1-1', transfer_fee: '2000', image_urls: [], review_choices: {}, created_at: '2026-07-01T00:00:00Z' }], r.request().url()))))
     await page.goto('/a7/startup')
     await expect(page.getByTestId('startup-feed-error')).toContainText('불러오지 못했어요')
     await expect(page.getByText('아직 공개된 매물이 없어요')).toHaveCount(0)

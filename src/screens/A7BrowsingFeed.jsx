@@ -3,7 +3,7 @@ import { kstToday } from '../lib/weekUtil'
 import { displayTitle } from '../lib/listingTitle'
 import { useNavigate } from 'react-router-dom'
 import { generateBrowsingCopy } from '../lib/gemini'
-import { supabase } from '../lib/supabase'
+import { publicListingQuery } from '../lib/listingClient.js'
 import { ModuLogoHomeButton, ModuMark } from '../components/ModuMark'
 import BottomNav from '../components/BottomNav'
 import { useToast } from '../hooks/useToast'
@@ -252,16 +252,16 @@ export default function A7BrowsingFeed() {
   const [copyLoading, setCopyLoading] = useState(false)
   const [hotListing, setHotListing] = useState(null)
 
-  // 화제의 매물 — 실제 공개 매물 1건을 띄운다 (열람은 비로그인 개방, 문의만 E2에서 가입 유도)
+  // 화제의 매물 — 실제 공개 매물 1건을 띄운다 (열람은 비로그인 개방, 문의만 E2에서 가입 유도).
+  // 공통 매물 API + 기존 자료. 조회 오류면 '준비 중' 카드 그대로 둔다(매물이 없다고 말하지 않는다).
   useEffect(() => {
-    supabase
-      .from('listings')
-      .select('id, shop_name, address, status, device_id')
-      .in('status', ['published', 'negotiating'])
-      .order('created_at', { ascending: false })
-      .limit(1)
-      .then(({ data }) => { if (data && data[0]) setHotListing(data[0]) })
-      .catch(() => {})
+    let active = true
+    publicListingQuery({ listingType: 'seller' }).then(({ data, error }) => {
+      if (!active || error || !data?.length) return
+      const time = l => Date.parse(l.created_at ?? '') || 0
+      setHotListing(data.slice().sort((a, b) => time(b) - time(a))[0])
+    })
+    return () => { active = false }
   }, [])
 
   const fetchCopy = useCallback(async (force = false) => {

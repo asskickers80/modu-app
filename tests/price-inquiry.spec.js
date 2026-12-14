@@ -6,7 +6,8 @@
  * ⑩ 문안 lint ⑪ 배정 코드가 modu_vendor_id 를 정렬 키로 쓰면 lint 실패 ⑫ 7일 후 피드백 칩 1회
  */
 import { test, expect } from './fixtures.js'
-import { mockGemini, mockMarketData, seedSession } from './helpers.js'
+import { installListingCutoverMock } from './listing-cutover-fixture.js'
+import { mockGemini, mockMarketData, seedSession, rowsForUrl } from './helpers.js'
 import { readFileSync } from 'node:fs'
 import { attachmentItems, buildAttachment, ATTACHMENT_FORBIDDEN_KEYS, placeHashOf, isDuplicate, pickTargets, sortResponses, visibleResponses, labelText, assigneeTypeOf, feedbackDue, areaBandOf, rentBandOf } from '../src/lib/priceInquiryRules.js'
 import { PRICE_INQUIRY, PRICE_INQUIRY_COPY } from '../config/priceInquiry.ts'
@@ -16,6 +17,7 @@ import { kstToday, addDays } from '../src/lib/weekUtil.js'
 
 const SUPABASE = 'https://edcqvmgqskeoegpqxlzy.supabase.co'
 const REST = `${SUPABASE}/rest/v1`
+const PI_ACTOR = '7d2a9c10-3e4b-4f6a-8b21-5c9d0e1f2a33'
 const ORIGIN = { lat: 37.55, lng: 126.92 }
 const V = (id, cat, dlat = 0, extra = {}) => ({ id, device_id: `dev-${id}`, listing_type: 'business', status: 'published', biz_category: cat, shop_name: `업체 ${id}`, latitude: ORIGIN.lat + dlat, longitude: ORIGIN.lng, published_at: new Date(Date.now() - 90 * 864e5).toISOString(), ...extra })
 const VENDORS = [V('r1', 'consulting', 0.005), V('r2', 'consulting', 0.009), V('c1', 'consulting', 0.03), V('m1', 'marketing', 0.005), V('far', 'consulting', 0.2)]
@@ -81,15 +83,15 @@ test.describe('룰 유닛', () => {
 
 // ── UI ───────────────────────────────────────────────────────
 const L = (i) => ({ id: `p${i}`, status: 'published', address: '서울 마포구 서교동 1', category_main: '카페·베이커리', transfer_fee: String(3000 + i * 500), monthly_rent: String(150 + i * 25), updated_at: new Date().toISOString() })
-const MY_LISTING = { id: 'my-1', device_id: 'pi-dev', status: 'published', listing_type: 'seller', shop_name: '내 카페', shop_name_public: true, address: '서울 마포구 서교동 332-4 1층', bjd_code: '1144012000', area: '33', floor: '1', deposit: '3000', monthly_rent: '180', transfer_fee: '3500', transfer_type: 'full', category_main: '카페·베이커리', image_urls: [], review_choices: {}, latitude: ORIGIN.lat, longitude: ORIGIN.lng, created_at: new Date().toISOString() }
+const MY_LISTING = { id: '3b1f0a52-6c1d-4e0b-9a41-0d6f2c7e8a11', device_id: 'pi-dev', status: 'published', listing_type: 'seller', shop_name: '내 카페', shop_name_public: true, address: '서울 마포구 서교동 332-4 1층', bjd_code: '1144012000', area: '33', floor: '1', deposit: '3000', monthly_rent: '180', transfer_fee: '3500', transfer_type: 'full', category_main: '카페·베이커리', image_urls: [], review_choices: {}, latitude: ORIGIN.lat, longitude: ORIGIN.lng, created_at: new Date().toISOString() }
 
 async function base(page, { role = 'seller', myListings = [], priceListings = [], vendors = VENDORS, signals = [], targets = [], feedback = [], sales = [] } = {}) {
-  await mockGemini(page); await mockMarketData(page); await seedSession(page)
+  await mockGemini(page); await mockMarketData(page); await seedSession(page, { id: PI_ACTOR }); await installListingCutoverMock(page, { actorId: PI_ACTOR })
   await page.route(`${REST}/**`, r => r.request().method() === 'GET' ? r.fulfill({ status: 200, contentType: 'application/json', body: '[]' }) : r.fulfill({ status: 204, body: '' }))
   await page.route(`${REST}/daily_sales*`, r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(sales) }))
   await page.route(`${REST}/listings*`, r => {
     const u = r.request().url()
-    const body = u.includes('listing_type=eq.business') ? vendors : u.includes('category_main=eq.') ? priceListings : u.includes('device_id=eq.') ? myListings : u.includes('id=in.') ? vendors : []
+    const body = /device_id[.=]eq\./.test(decodeURIComponent(u)) ? rowsForUrl(myListings, u) : u.includes('listing_type=eq.business') ? vendors : u.includes('category_main=eq.') ? priceListings : u.includes('device_id=eq.') ? myListings : u.includes('id=in.') ? vendors : []
     return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body) })
   })
   const posted = { signals: [], targets: [], ledger: [], convs: [], feedback: [] }
@@ -231,8 +233,8 @@ test('⑤·⑥·⑦ 응답 카드: 4곳 응답 → 3장 + 더 보기, 응답 시
 })
 
 test('⑦ 기업회원 화면: 시세 문의 라벨 + 첨부 요약만(이름·연락처 없음), [답하기] 기본 문장 200자 이내 → 응답 저장', async ({ page }) => {
-  const targets = [{ id: 't1', signal_id: 's1', vendor_id: 'r1', vendor_device_id: 'pi-dev', assignee_type: 'vendor', sent_at: new Date().toISOString(), responded_at: null }]
-  const { patched } = await base(page, { role: 'business', myListings: [V('r1', 'consulting', 0, { device_id: 'pi-dev' })], signals: [SIG], targets })
+  const targets = [{ id: 't1', signal_id: 's1', vendor_id: 'b1f2c3d4-0000-4000-8000-0000000000a1', vendor_device_id: 'pi-dev', assignee_type: 'vendor', sent_at: new Date().toISOString(), responded_at: null }]
+  const { patched } = await base(page, { role: 'business', myListings: [V('b1f2c3d4-0000-4000-8000-0000000000a1', 'consulting', 0, { device_id: 'pi-dev', shop_name: '업체 r1' })], signals: [SIG], targets })
   await page.goto('/a7/business')
   const inbox = page.getByTestId('demand-inbox')
   await expect(inbox.getByTestId('demand-inbox-stats')).toHaveText('시세 문의 답변 0건 · 대화로 이어진 0건')

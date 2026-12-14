@@ -10,7 +10,7 @@ const LISTINGS = `${SUPABASE}/listings*`
 const DEV = 'e1p-edit-dev'
 
 const ROW = {
-  id: 'edit-1', listing_type: 'landlord', deal_type: 'lease', status: 'published',
+  id: '4d1d0000-0000-4000-8000-0000000000e1', listing_type: 'landlord', deal_type: 'lease', status: 'published',
   address: '서울 마포구 서교동 400 3층 302호', address_detail: '3층 302호',
   floor: '3층', area: '50', deposit: '4000', monthly_rent: '250', maintenance: '20',
   sale_price: null, cap_rate: null, recommended_biz: ['카페·디저트'],
@@ -35,7 +35,7 @@ test.describe('E1p 수정 모드', () => {
       ? r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(ROW) })
       : r.fulfill({ status: 204, body: '' }))
 
-    await page.goto('/e1p/1?edit=edit-1')
+    await page.goto('/e1p/1?edit=4d1d0000-0000-4000-8000-0000000000e1')
 
     // 주소 base 복원(상세 분리) + 상세주소 칸 복원
     await expect(page.getByText('서울 마포구 서교동 400', { exact: true })).toBeVisible()
@@ -50,8 +50,8 @@ test.describe('E1p 수정 모드', () => {
       ? r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(ROW) }) // device_id=DEV
       : r.fulfill({ status: 204, body: '' }))
 
-    await page.goto('/e1p/1?edit=edit-1')
-    await expect(page).toHaveURL(/\/e2l\/edit-1/) // 소유자 아님 → 상세로 돌려보냄
+    await page.goto('/e1p/1?edit=4d1d0000-0000-4000-8000-0000000000e1')
+    await expect(page).toHaveURL(/\/e2l\/4d1d0000-0000-4000-8000-0000000000e1/) // 소유자 아님 → 상세로 돌려보냄
   })
 
   test('저장 = UPDATE(PATCH), 신규 INSERT 아님', async ({ page }) => {
@@ -65,13 +65,13 @@ test.describe('E1p 수정 모드', () => {
       }
       if (req.method() === 'PATCH') {
         patched = { url: req.url(), body: JSON.parse(req.postData() || '{}') }
-        return r.fulfill({ status: 200, contentType: 'application/json', body: '[]' })
+        return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ id: ROW.id, status: ROW.status, updated_at: patched.body.updated_at }) })
       }
       if (req.method() === 'POST') { posted = true; return r.fulfill({ status: 201, contentType: 'application/json', body: '[{"id":"x"}]' }) }
       return r.fulfill({ status: 204, body: '' })
     })
 
-    await page.goto('/e1p/1?edit=edit-1')
+    await page.goto('/e1p/1?edit=4d1d0000-0000-4000-8000-0000000000e1')
     await expect(page.getByText('서울 마포구 서교동 400', { exact: true })).toBeVisible() // 로드 완료
     await page.getByRole('button', { name: /다음 — 모두가 초안 작성/ }).click()
     // 소개글(초안+검수 1화면) — ready 후 도면으로 (draft-quality 4단계)
@@ -87,7 +87,7 @@ test.describe('E1p 수정 모드', () => {
 
     expect(posted, '수정인데 신규 INSERT가 발생함').toBe(false)
     expect(patched, 'UPDATE(PATCH)가 호출되지 않음').not.toBeNull()
-    expect(patched.url).toContain('id=eq.edit-1')
+    expect(patched.url).toContain('id=eq.4d1d0000-0000-4000-8000-0000000000e1')
     // 로드된 주소가 그대로 저장(합본) — 빈 폼 INSERT가 아님
     expect(patched.body.address).toBe('서울 마포구 서교동 400 3층 302호')
   })

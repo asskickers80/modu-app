@@ -82,14 +82,14 @@ test.describe('룰 유닛', () => {
 
 // ── UI ───────────────────────────────────────────────────────
 const LISTING = {
-  id: 'reb-1', device_id: 'other-dev', status: 'published', shop_name: '비교선 카페', shop_name_public: true,
+  id: 'a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d', listing_type: 'seller', device_id: 'other-dev', status: 'published', shop_name: '비교선 카페', shop_name_public: true,
   address: '서울 마포구 서교동 332-4 1층', bjd_code: '1144012000', deposit: '3000', monthly_rent: '200', transfer_fee: '2500', transfer_type: 'full',
   area: '33', category_main: '카페·베이커리', ai_draft: {}, review_choices: {}, edited_texts: {}, image_urls: [], facilities: [], created_at: new Date().toISOString(),
 }
 async function setupE2(page, { rows, listing = LISTING }) {
   await mockGemini(page); await mockMarketData(page)
   await page.addInitScript(() => localStorage.setItem('modu_user_profile', JSON.stringify({ category: 'startup' })))
-  await page.route(`${SUPABASE}/rest/v1/listings*`, r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(listing) }))
+  await page.route(`${SUPABASE}/rest/v1/listings*`, r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify((r.request().headers()['accept'] ?? '').includes('vnd.pgrst.object') ? listing : [listing]) }))
   await page.route(`${SUPABASE}/rest/v1/reb_market_stats*`, r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(rows) }))
   const events = []
   await page.route(`${SUPABASE}/rest/v1/events*`, r => { if (r.request().method() === 'POST') events.push(JSON.parse(r.request().postData() || '{}')); return r.fulfill({ status: 201, contentType: 'application/json', body: '[]' }) })

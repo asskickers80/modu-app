@@ -9,7 +9,8 @@
  * Storage 업로드는 route mock — 실제 버킷에 안 올라감.
  */
 import { test, expect } from './fixtures.js'
-import { mockGemini, mockMarketData, passPublishGate, agreeListingTerms } from './helpers.js'
+import { mockGemini, mockMarketData, passPublishGate, agreeListingTerms, seedSession } from './helpers.js'
+import { installListingCutoverMock, TEST_ACTOR } from './listing-cutover-fixture.js'
 
 const SUPABASE_LISTINGS = 'https://edcqvmgqskeoegpqxlzy.supabase.co/rest/v1/listings*'
 const MY_DEVICE = 'photo-split-device'
@@ -54,18 +55,12 @@ test.describe('사진 내/외부 분리 저장·복원', () => {
   })
 
   test('신규 저장: 내부3+외부1 → interior/exterior 컬럼에 각각 + image_urls 합본', async ({ page }) => {
-    // Storage 업로드 mock (getPublicUrl은 클라이언트 로컬 조립 — 요청 없음)
+    await seedSession(page, { id: TEST_ACTOR })
+    const mock = await installListingCutoverMock(page, { actorId: TEST_ACTOR })
+    await mockGemini(page); await mockMarketData(page) // 공통 API 목의 외부 요청 가로채기보다 나중에 등록해 우선시킨다
+    // Storage 업로드 mock (getPublicUrl은 클라이언트 로컬 조립 — 요청 없음). 공통 API 목 뒤에 등록해야 우선한다.
     await page.route('**/storage/v1/object/**', async route => {
       await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ Key: 'ok' }) })
-    })
-    let savedBody = null
-    await page.route(SUPABASE_LISTINGS, async route => {
-      if (route.request().method() === 'POST') {
-        savedBody = JSON.parse(route.request().postData())
-        await route.fulfill({ status: 201, contentType: 'application/json', body: JSON.stringify([{ id: 'new-id' }]) })
-      } else {
-        await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify([]) })
-      }
     })
 
     // E1/1 → E1/4
@@ -89,8 +84,8 @@ test.describe('사진 내/외부 분리 저장·복원', () => {
     await expect(page.getByText('매물이 공개됐어요!')).toBeVisible()
 
     // 저장 payload 단언: 분리 컬럼 각각 + 합본 유지
-    expect(savedBody, 'listings insert가 호출되지 않음').not.toBeNull()
-    const row = Array.isArray(savedBody) ? savedBody[0] : savedBody
+    expect(mock.writes, '공통 API create가 호출되지 않음').toHaveLength(1)
+    const row = mock.writes[0].payload
     expect(row.interior_image_urls).toHaveLength(3)
     expect(row.exterior_image_urls).toHaveLength(1)
     expect(row.image_urls).toEqual([...row.interior_image_urls, ...row.exterior_image_urls])

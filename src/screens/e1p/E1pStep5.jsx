@@ -7,6 +7,7 @@ import { buildLandlordTitleDraft } from '../../lib/listingTitle'
 import { useNavigate } from 'react-router-dom'
 import { useE1p } from './E1pContext'
 import { saveListing } from '../../lib/listings'
+import { useAuth } from '../../contexts/AuthContext'
 import { supabase } from '../../lib/supabase'
 import { countWatchers, fetchOwnerMessageState } from '../../lib/watchlist'
 import { hasPriceDrop, ownerPushAllowed } from '../../lib/watchRules'
@@ -29,11 +30,11 @@ function landlordPayload(data) {
     address: [data.address, data.detailAddress].filter(Boolean).join(' ') || null,
     address_detail: data.detailAddress || null,
     floor: data.floor || null,
-    area: data.area || null,
-    deposit: data.deposit || null,
-    monthly_rent: data.monthlyRent || null,
-    maintenance: data.maintenance || null,
-    sale_price: data.salePrice || null,
+    area: data.area === '' ? null : data.area ?? null,
+    deposit: data.deposit === '' ? null : data.deposit ?? null,
+    monthly_rent: data.monthlyRent === '' ? null : data.monthlyRent ?? null,
+    maintenance: data.maintenance === '' ? null : data.maintenance ?? null,
+    sale_price: data.salePrice === '' ? null : data.salePrice ?? null,
     // 수익률 자동 계산(연 월세÷매매가) — occupancy로 현/예상 라벨 구분. 매매가 없으면 null.
     cap_rate: computeCapRate(data.monthlyRent, data.salePrice) ?? null,
     occupancy: data.occupancy ?? null, // 임차 현황(공실/현임차인) — 홈 공실 집계·수익률 라벨
@@ -85,12 +86,27 @@ function ProgressBar() {
   )
 }
 
-function AuthGateModal({ onConfirm, onCancel, isEdit, busy }) {
+function AuthGateModal({ onSave, onConfirm, onCancel, isEdit, busy }) {
   const [step, setStep] = useState('gate')
+  const [errorMsg, setErrorMsg] = useState('')
+  const running = useRef(false)
 
-  const handleAuth = () => {
+  // 본인인증(더미) 뒤 실제 저장이 끝나야 성공 화면을 보여준다. 실패하면 입력을 그대로 두고 다시 시도하게 한다.
+  const handleAuth = async () => {
+    if (running.current) return
+    running.current = true
+    setErrorMsg('')
     setStep('verifying')
-    setTimeout(() => setStep('success'), 1500)
+    try {
+      await new Promise(resolve => setTimeout(resolve, 1500))
+      await onSave()
+      setStep('success')
+    } catch (error) {
+      setErrorMsg(error?.message || '저장하지 못했어요. 입력한 내용은 유지돼요.')
+      setStep('gate')
+    } finally {
+      running.current = false
+    }
   }
 
   if (step === 'success') {
@@ -150,7 +166,8 @@ function AuthGateModal({ onConfirm, onCancel, isEdit, busy }) {
             휴대폰 본인인증 (더미)
           </button>
         )}
-        <button onClick={onCancel} className="w-full py-3 mt-2 text-t14 text-gray-400">
+        {errorMsg && <p role="alert" className="mt-3 text-t13 text-red-500">저장 실패 — {errorMsg}</p>}
+        <button onClick={onCancel} disabled={step === 'verifying'} className="w-full py-3 mt-2 text-t14 text-gray-400 disabled:opacity-50">
           취소
         </button>
       </div>
@@ -159,8 +176,10 @@ function AuthGateModal({ onConfirm, onCancel, isEdit, busy }) {
 }
 
 export default function E1pStep5() {
+  const { user: submittingUser } = useAuth()
   const navigate = useNavigate()
-  const { data, update, clearDirty } = useE1p()
+  const { data, update, clearDirty, creationIdRef, submissionRef, resetSubmission, editingActorIdRef } = useE1p()
+  const afterSaveRef = useRef(null)
   const editQ = data.editingListingId ? `?edit=${data.editingListingId}` : '' // 단계 이동 시 수정 모드 URL 보존(edit-stability)
   const [showGate, setShowGate] = useState(false)
   // 저장 이중 실행 차단(listing-duplicate-fix) — 더블탭이 지오코딩 await 사이에 끼면 INSERT가 2번 나가
@@ -407,39 +426,64 @@ export default function E1pStep5() {
         <AuthGateModal
           isEdit={!!data.editingListingId}
           busy={saving}
-          onConfirm={async () => {
-            if (savingRef.current) return // 두 번째 탭 무시 — 행 복제 금지
+          onSave={async () => {
+            const expectedActorId = submittingUser?.id ?? null
+            const { data: initialAuth, error: initialProblem } = await supabase.auth.getSession()
+            if (initialProblem || (initialAuth?.session?.user?.id ?? null) !== expectedActorId || (data.editingListingId && editingActorIdRef.current !== expectedActorId)) throw new Error('계정이 변경됐어요. 현재 계정에서 자료를 다시 확인해 주세요.')
+            const quiet = !data.editingListingId && publishMode === 'quiet'
+            // 조용히 올리기는 공통 서버 계약 밖(기존 직접 저장)이라 비로그인도 허용한다. 일반 공개 신규 등록은 계정이 필요하다.
+            if (!data.editingListingId && !expectedActorId && !quiet) throw new Error('로그인한 뒤 다시 시도해 주세요.')
+            if (!data.editingListingId && !creationIdRef.current) creationIdRef.current = crypto.randomUUID()
+            const submissionId = creationIdRef.current
+            if (savingRef.current) throw new Error('저장하고 있어요. 잠시만 기다려 주세요.') // 두 번째 탭 무시 — 행 복제 금지
             savingRef.current = true
             setSaving(true)
-            // 본인인증(더미) 통과 = 공개 → listings 저장(landlord). 실패해도 대시보드 이동(스키마 SQL 실행 후 정상).
-            const payload0 = landlordPayload(data)
-            const payload = (!data.editingListingId && publishMode === 'quiet') ? quietPayload(payload0, data) : payload0
-            if (!data.editingListingId) logEvent('listing_publish_mode', { mode: publishMode })
-            // 등록 확인사항 동의 기록 — 이번에 동의했을 때만 갱신(재동의 불요 재공개는 기존 유지)
-            if (needsTerms) { payload.terms_agreed_at = new Date().toISOString(); payload.terms_version = TERMS_VERSION }
-            // 지오코딩 1회(등록/수정 시) — 좌표 저장. 키 미설정·실패 시 null(지도는 폴백). 공개 OFF면 생략.
-            if (data.showMap !== false) {
-              const coords = await geocodeAddress(payload.address)
-              if (coords) { payload.latitude = coords.lat; payload.longitude = coords.lng }
+            try {
+              const submissionKey = JSON.stringify({ data, needsTerms, publishMode })
+              const cached = submissionRef.current?.key === submissionKey ? submissionRef.current : null
+              const payload0 = cached?.payload ?? landlordPayload(data)
+              if (!cached) {
+                if (!data.editingListingId) logEvent('listing_publish_mode', { mode: publishMode })
+                // 등록 확인사항 동의 기록 — 이번에 동의했을 때만 갱신(재동의 불요 재공개는 기존 유지)
+                if (needsTerms) { payload0.terms_agreed_at = new Date().toISOString(); payload0.terms_version = TERMS_VERSION }
+                // 지오코딩 1회(등록/수정 시) — 좌표 저장. 키 미설정·실패 시 null(지도는 폴백). 공개 OFF면 생략.
+                if (data.showMap !== false) {
+                  const coords = await geocodeAddress(payload0.address)
+                  if (coords) { payload0.latitude = coords.lat; payload0.longitude = coords.lng }
+                }
+                submissionRef.current = { key: submissionKey, payload: payload0, actorId: expectedActorId }
+              }
+              const payload = quiet ? quietPayload(payload0, data) : payload0
+              // 저장 전 값 — 가격 인하 판정 재료(수정 모드만)
+              let before = null
+              if (data.editingListingId) {
+                try {
+                  const { data: row } = await supabase.from('listings')
+                    .select('id, device_id, status, address, category_main, deposit, monthly_rent, transfer_fee, sale_price')
+                    .eq('id', data.editingListingId).maybeSingle()
+                  before = row ?? null
+                } catch (_) { before = null }
+              }
+              const { data: currentAuth, error: authProblem } = await supabase.auth.getSession()
+              if (authProblem || (currentAuth?.session?.user?.id ?? null) !== expectedActorId || (data.editingListingId && editingActorIdRef.current !== expectedActorId) || (!data.editingListingId && submissionId !== creationIdRef.current)) throw new Error('계정이 변경됐어요. 현재 계정에서 자료를 다시 확인해 주세요.')
+              const saved = await saveListing({ payload, editingListingId: data.editingListingId, isDemo: data.isDemo, creationId: submissionId, expectedActorId })
+              if (!saved?.id) throw new Error('저장 결과를 확인하지 못했어요. 다시 시도해주세요.')
+              clearDirty()
+              afterSaveRef.current = { before, payload: payload0, saved }
+              return saved
+            } finally {
+              setSaving(false); savingRef.current = false
             }
-            // 저장 전 값 — 가격 인하 판정 재료(수정 모드만)
-            let before = null
-            if (data.editingListingId) {
-              try {
-                const { data: row } = await supabase.from('listings')
-                  .select('id, device_id, status, address, category_main, deposit, monthly_rent, transfer_fee, sale_price')
-                  .eq('id', data.editingListingId).maybeSingle()
-                before = row ?? null
-              } catch (_) { before = null }
-            }
-            try { await saveListing({ payload, editingListingId: data.editingListingId, isDemo: data.isDemo }); clearDirty() } catch (_) {}
+          }}
+          onConfirm={async () => {
+            const { before, payload } = afterSaveRef.current ?? {}
+            resetSubmission() // 다음 등록은 새 등록 ID로
             if (before && hasPriceDrop(before, { ...before, ...payload })) {
               try {
                 const n = await countWatchers(before.id)
                 if (n > 0) {
                   const st = await fetchOwnerMessageState(before.id)
                   setPricePrompt({ listing: { ...before, ...payload, id: before.id }, watchers: n, cooldown: !ownerPushAllowed(st.lastPushAt) })
-                  setSaving(false); savingRef.current = false
                   return // 시트를 닫을 때 이동한다
                 }
               } catch (_) { /* 물어보지 못해도 저장은 끝났다 */ }

@@ -7,20 +7,21 @@
  */
 import { test, expect } from './fixtures.js'
 import { mockGemini, mockMarketData, seedSession } from './helpers.js'
+import { installListingCutoverMock, TEST_ACTOR } from './listing-cutover-fixture.js'
 import { draftPayload } from '../src/screens/e1/draftPayload.js'
 
 const SUPABASE = 'https://edcqvmgqskeoegpqxlzy.supabase.co/rest/v1'
 const DEV = 'draft-dev'
 
 const DRAFT_ROW = {
-  id: 'draft-1', device_id: DEV, status: 'draft', listing_type: 'seller',
+  id: '48b8c69b-e5a2-4c9d-a5b4-700073b62dc0', device_id: DEV, status: 'draft', listing_type: 'seller',
   address: '서울 마포구 서교동 1-1', shop_name: '초안 카페',
   updated_at: '2026-09-05T09:00:00Z', created_at: '2026-09-05T09:00:00Z',
   image_urls: [], interior_image_urls: [],
   ai_draft: {}, review_choices: {}, edited_texts: {}, item_visibility: {},
 }
 const PUBLISHED_ROW = {
-  ...DRAFT_ROW, id: 'pub-1', status: 'published', shop_name: '공개 카페',
+  ...DRAFT_ROW, id: '48b8c69b-e5a2-4c9d-a5b4-700073b62dc1', status: 'published', shop_name: '공개 카페',
   published_at: '2026-09-01T00:00:00Z',
   deposit: '1000', monthly_rent: '100', transfer_fee: '2000', transfer_type: 'full', area: '33',
   category_main: '카페·베이커리', category_sub: '카페·커피전문점',
@@ -39,6 +40,8 @@ test('초안 payload는 게시 payload의 부분집합이다 (같은 행을 그�
 })
 
 async function setup(page, { rows = [], loggedIn = false } = {}) {
+  // 로그인 사용자도 이 기기의 기존(legacy) 행은 REST 목으로 읽는다. 공통 API는 빈 관리형 목록 — 서버 초안(status=draft)은 직접 저장 경로라 아래 REST 목이 맡는다.
+  if (loggedIn) await installListingCutoverMock(page, { actorId: TEST_ACTOR, rows: [] })
   await mockGemini(page)
   await mockMarketData(page)
   await page.route(`${SUPABASE}/**`, r => r.request().method() === 'GET'
@@ -46,7 +49,7 @@ async function setup(page, { rows = [], loggedIn = false } = {}) {
     : r.fulfill({ status: 204, body: '' }))
   await page.route(`${SUPABASE}/listings*`, r => {
     if (r.request().method() !== 'GET') {
-      return r.fulfill({ status: 201, contentType: 'application/json', body: JSON.stringify([{ id: 'draft-1' }]) })
+      return r.fulfill({ status: 201, contentType: 'application/json', body: JSON.stringify([{ id: '48b8c69b-e5a2-4c9d-a5b4-700073b62dc0' }]) })
     }
     const single = (r.request().headers()['accept'] ?? '').includes('vnd.pgrst.object')
     const url = r.request().url()
@@ -55,7 +58,7 @@ async function setup(page, { rows = [], loggedIn = false } = {}) {
     const out = wantDraft ? rows.filter(x => x.status === 'draft') : rows
     return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(single ? (out[0] ?? null) : out) })
   })
-  if (loggedIn) await seedSession(page, { id: 'user-draft-1' })
+  if (loggedIn) await seedSession(page, { id: TEST_ACTOR })
   await page.addInitScript(id => {
     localStorage.setItem('modu_device_id', id)
     localStorage.setItem('modu_user_profile', JSON.stringify({ name: '김초안', category: 'seller' }))
@@ -81,8 +84,8 @@ test.describe('D-2 노출 차단 — 초안은 어디에도 나오지 않는다'
 
   test('초안 상세 URL로 들어가면 등록 이어하기로 보낸다 (상세를 보여주지 않는다)', async ({ page }) => {
     await setup(page, { rows: [DRAFT_ROW] })
-    await page.goto('/e2/draft-1')
-    await expect(page).toHaveURL('/e1/1?edit=draft-1')
+    await page.goto('/e2/48b8c69b-e5a2-4c9d-a5b4-700073b62dc0')
+    await expect(page).toHaveURL('/e1/1?edit=48b8c69b-e5a2-4c9d-a5b4-700073b62dc0')
   })
 
   test('동향 비교군 조회가 draft를 제외한다 (쿼리 단언)', async ({ page }) => {
@@ -122,7 +125,7 @@ test.describe('D-6 이어하기 진입점', () => {
     await setup(page, { rows: [DRAFT_ROW], loggedIn: true })
     await page.goto('/a7/seller')
     await page.getByTestId('draft-resume-card').click()
-    await expect(page).toHaveURL('/e1/1?edit=draft-1')
+    await expect(page).toHaveURL('/e1/1?edit=48b8c69b-e5a2-4c9d-a5b4-700073b62dc0')
   })
 
   test('초안이 없으면 카드 자체가 없다 (빈 카드 금지)', async ({ page }) => {

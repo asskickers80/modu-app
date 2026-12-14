@@ -3,7 +3,8 @@
  * 미체크 공개 차단 · 체크 후 공개+agreed_at 기록 · 축별 문안 구분 · 재공개 재동의 불요.
  */
 import { test, expect } from './fixtures.js'
-import { mockGemini } from './helpers.js'
+import { mockGemini, mockMarketData, seedSession } from './helpers.js'
+import { installListingCutoverMock, TEST_ACTOR } from './listing-cutover-fixture.js'
 
 const SUPABASE = 'https://edcqvmgqskeoegpqxlzy.supabase.co/rest/v1'
 const LISTINGS = `${SUPABASE}/listings*`
@@ -37,12 +38,13 @@ test.describe('등록 확인사항 동의', () => {
     await expect(publish).toBeEnabled()
   })
 
-  test('E1p: 임대인 문안 구분(처분 권한·임대매매) + terms_agreed_at/version 기록', async ({ page }) => {
+  test('E1p: 임대인 문안 구분(처분 권한·임대매매) + 동의(consent) 버전 전달', async ({ page }) => {
     await mockGemini(page)
-    let inserted = null
-    await page.route(LISTINGS, async r => r.request().method() === 'POST'
-      ? (inserted = JSON.parse(r.request().postData()), r.fulfill({ status: 201, contentType: 'application/json', body: '[{"id":"t"}]' }))
-      : r.fulfill({ status: 200, contentType: 'application/json', body: '[]' }))
+    // 신규 등록은 로그인 계정의 공통 API create로 저장된다. 외부 요청 가로채기보다 먼저 설치하고 Gemini·시세 mock을 다시 등록한다.
+    await seedSession(page, { id: TEST_ACTOR })
+    const mock = await installListingCutoverMock(page, { actorId: TEST_ACTOR })
+    await mockGemini(page)
+    await mockMarketData(page)
 
     await page.goto('/e1p/1')
     await page.getByRole('button', { name: '예시 ✦' }).click()
@@ -66,15 +68,15 @@ test.describe('등록 확인사항 동의', () => {
     await page.getByRole('button', { name: '대시보드로 이동' }).click({ timeout: 5000 })
     await expect(page).toHaveURL(/\/a7\/landlord/)
 
-    const row = Array.isArray(inserted) ? inserted[0] : inserted
-    expect(row.terms_version).toBe('v1-2026-07')
-    expect(typeof row.terms_agreed_at).toBe('string') // ISO 시각 기록
+    // 동의 증거는 payload가 아니라 서버 계약의 consent({accepted, version})로 전달된다.
+    expect(mock.writes).toHaveLength(1)
+    expect(mock.writes[0].consent).toEqual({ accepted: true, version: 'v1-2026-07' })
   })
 
   test('수정 재공개: 저장된 버전 동일 → 확인사항 미노출·버튼 즉시 활성(재동의 불요)', async ({ page }) => {
     await mockGemini(page)
     const ROW = {
-      id: 'tv-1', listing_type: 'landlord', deal_type: 'lease', status: 'published',
+      id: '7e1a0000-0000-4000-8000-000000000001', listing_type: 'landlord', deal_type: 'lease', status: 'published',
       address: '서울 마포구 서교동 400', floor: '1층', area: '40', deposit: '3000', monthly_rent: '200',
       ai_draft: { description: '기존 초안' }, review_choices: { description: 'keep' }, edited_texts: {},
       image_urls: [], device_id: 'terms-dev', terms_version: 'v1-2026-07', terms_agreed_at: '2026-07-27T00:00:00Z',
@@ -85,7 +87,7 @@ test.describe('등록 확인사항 동의', () => {
       : r.fulfill({ status: 200, contentType: 'application/json', body: '[]' }))
 
     // Provider가 ?edit= 를 읽어 로드 — 5단계 직접 진입(같은 full-load 컨텍스트에서 판정)
-    await page.goto('/e1p/4?edit=tv-1')
+    await page.goto('/e1p/4?edit=7e1a0000-0000-4000-8000-000000000001')
     const publish = page.getByRole('button', { name: '수정 완료하기' }) // 수정 모드 라벨(edit-flow-unify)
     await expect(publish).toBeEnabled() // 로드 후 재동의 불요 → 즉시 활성
     await expect(page.getByTestId('listing-terms')).toHaveCount(0) // 확인사항 미노출

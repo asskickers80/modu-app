@@ -8,13 +8,14 @@
  * - 프로필 6종 × 노출/미노출
  */
 import { test, expect } from './fixtures.js'
-import { mockGemini, mockMarketData } from './helpers.js'
+import { mockGemini, mockMarketData, rowsForUrl } from './helpers.js'
 
 const SUPABASE_LISTINGS = 'https://edcqvmgqskeoegpqxlzy.supabase.co/rest/v1/listings*'
 const MY_DEVICE = 'more-sheet-device'
 
 const LISTING = {
   id: 'aaaaaaaa-bbbb-cccc-dddd-111111111111',
+  listing_type: 'seller',
   shop_name: '더보기 테스트 카페',
   category_main: '카페·베이커리', category_sub: '카페·커피전문점', // 업종 재질문 비대상
   address: '서울 마포구 서교동 1-1',
@@ -35,7 +36,7 @@ const LISTING = {
 
 function mockListings(page, rows) {
   return page.route(SUPABASE_LISTINGS, route =>
-    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(rows) }))
+    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(rowsForUrl(rows, route.request().url())) }))
 }
 
 function seedProfile(page, category) {
@@ -52,7 +53,7 @@ function seedSession(page) {
     localStorage.setItem('sb-edcqvmgqskeoegpqxlzy-auth-token', JSON.stringify({
       access_token: 'test-access', refresh_token: 'test-refresh', token_type: 'bearer',
       expires_in: 3600, expires_at: exp,
-      user: { id: 'test-user-1', aud: 'authenticated', role: 'authenticated', email: 'test@modu.internal', app_metadata: {}, user_metadata: {} },
+      user: { id: '5e55a000-0000-4000-8000-000000000001', aud: 'authenticated', role: 'authenticated', email: 'test@modu.internal', app_metadata: {}, user_metadata: {} },
     }))
   }, future)
 }

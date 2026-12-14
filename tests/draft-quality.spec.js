@@ -3,7 +3,8 @@
  * 그라운딩 요청·리치 프롬프트 / 더미 사망 / 권장업종 본문 통합 / 초안+검수 1화면(4단계) / 검수 저장 보존.
  */
 import { test, expect } from './fixtures.js'
-import { agreeListingTerms } from './helpers.js'
+import { agreeListingTerms, seedSession } from './helpers.js'
+import { installListingCutoverMock, TEST_ACTOR } from './listing-cutover-fixture.js'
 import fs from 'fs'
 
 const SUPABASE = 'https://edcqvmgqskeoegpqxlzy.supabase.co/rest/v1'
@@ -54,11 +55,9 @@ test.describe('그라운딩·리치 프롬프트 + 초안·검수 1화면', () =
 
   test('검수 보존: 수정+비공개 → 4단계 완주 저장 payload에 edited_texts·item_visibility·confirmedAt', async ({ page }) => {
     const captured = []
+    await seedSession(page, { id: TEST_ACTOR })
+    const mock = await installListingCutoverMock(page, { actorId: TEST_ACTOR })
     await mockGeminiCapture(page, captured)
-    let inserted = null
-    await page.route(LISTINGS, async r => r.request().method() === 'POST'
-      ? (inserted = JSON.parse(r.request().postData()), r.fulfill({ status: 201, contentType: 'application/json', body: '[{"id":"q"}]' }))
-      : r.fulfill({ status: 200, contentType: 'application/json', body: '[]' }))
 
     await page.goto('/e1p/1')
     await page.getByRole('button', { name: '예시 ✦' }).click()
@@ -80,7 +79,8 @@ test.describe('그라운딩·리치 프롬프트 + 초안·검수 1화면', () =
     await page.getByRole('button', { name: '대시보드로 이동' }).click({ timeout: 5000 })
     await expect(page).toHaveURL(/\/a7\/landlord/)
 
-    const row = Array.isArray(inserted) ? inserted[0] : inserted
+    expect(mock.writes).toHaveLength(1)
+    const row = mock.writes[0].payload
     expect(row.edited_texts.description).toBe('소유주가 직접 고친 설명문입니다.')
     expect(row.item_visibility.rent_market).toBe(false)
     expect(typeof row.review_choices.confirmedAt).toBe('string') // E1 방식 확정 기록
@@ -90,12 +90,12 @@ test.describe('그라운딩·리치 프롬프트 + 초안·검수 1화면', () =
 test('E2L: 수정본(edited_texts) 우선 표시 — 검수 결과 실반영', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('modu_device_id', 'dq-dev'))
   await page.route(LISTINGS, r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({
-    id: 'dq-1', listing_type: 'landlord', deal_type: 'lease', status: 'published',
+    id: '4b4757ef-be43-435a-aa72-3051b13edad5', listing_type: 'landlord', deal_type: 'lease', status: 'published',
     address: '서울 마포구 서교동 900', floor: '1층', area: '40', deposit: '3000', monthly_rent: '200',
     ai_draft: { description: '원래 초안 글' }, edited_texts: { description: '고친 최종 글' },
     review_choices: {}, image_urls: [], device_id: 'x',
   }) }))
-  await page.goto('/e2l/dq-1')
+  await page.goto('/e2l/4b4757ef-be43-435a-aa72-3051b13edad5')
   await expect(page.getByText('고친 최종 글')).toBeVisible()
   await expect(page.getByText('원래 초안 글')).toHaveCount(0)
 })

@@ -15,9 +15,12 @@ import { findPricingSortViolations } from '../scripts/lint-pricing.mjs'
 
 const SUPABASE = 'https://edcqvmgqskeoegpqxlzy.supabase.co'
 const REST = `${SUPABASE}/rest/v1`
-const LISTING = { id: 'rv-1', device_id: 'seller-dev', user_id: 'seller-user', status: 'published', shop_name: '후기 카페', shop_name_public: true, address: '서울 마포구 서교동 332-4 1층', deposit: '3000', monthly_rent: '200', transfer_fee: '2500', transfer_type: 'full', area: '33', category_main: '카페·베이커리', ai_draft: {}, review_choices: {}, edited_texts: {}, image_urls: [], facilities: [], created_at: new Date().toISOString() }
-const VENDOR = { id: 'v-1', device_id: 'vendor-dev', user_id: 'vendor-user', listing_type: 'business', status: 'published', shop_name: '서교 인테리어', biz_tagline: '테스트 업체', biz_tags: [], address: '서울 마포구 서교동 1' }
-const R = (id, over = {}) => ({ id, target_type: 'listing', target_id: 'rv-1', author_user_id: `u-${id}`, author_axis: 'prep', author_name: `회원${id}`, chips: { when: '평일 점심', seen: ['외관'], match: '같았어요', differs: [] }, body: `본문 ${id}`, created_at: new Date(Date.now() - 864e5).toISOString(), deleted_at: null, blinded_until: null, ...over })
+const SELLER_UID = '0a1b2c3d-1111-4222-8333-444455556661'
+const VENDOR_UID = '0a1b2c3d-1111-4222-8333-444455556662'
+const TEST_UID = '0a1b2c3d-1111-4222-8333-444455556663'
+const LISTING = { id: '53c7e9a6-c42a-4f1b-a35d-99c54532b46f', device_id: 'seller-dev', user_id: SELLER_UID, status: 'published', shop_name: '후기 카페', shop_name_public: true, address: '서울 마포구 서교동 332-4 1층', deposit: '3000', monthly_rent: '200', transfer_fee: '2500', transfer_type: 'full', area: '33', category_main: '카페·베이커리', ai_draft: {}, review_choices: {}, edited_texts: {}, image_urls: [], facilities: [], created_at: new Date().toISOString() }
+const VENDOR = { id: 'b3427f0b-bbe3-486f-a3f6-8d62c6168efe', device_id: 'vendor-dev', user_id: VENDOR_UID, listing_type: 'business', status: 'published', shop_name: '서교 인테리어', biz_tagline: '테스트 업체', biz_tags: [], address: '서울 마포구 서교동 1' }
+const R = (id, over = {}) => ({ id, target_type: 'listing', target_id: '53c7e9a6-c42a-4f1b-a35d-99c54532b46f', author_user_id: `u-${id}`, author_axis: 'prep', author_name: `회원${id}`, chips: { when: '평일 점심', seen: ['외관'], match: '같았어요', differs: [] }, body: `본문 ${id}`, created_at: new Date(Date.now() - 864e5).toISOString(), deleted_at: null, blinded_until: null, ...over })
 
 test.describe('룰 유닛', () => {
   test('③ 매물 칩 검증: 달랐어요 → 항목 칩 필수 / 업체 칩 검증 / 축 매핑', () => {
@@ -54,10 +57,10 @@ test.describe('룰 유닛', () => {
 
 async function base(page, { login = true, deviceId = 'buyer-dev', profile = { category: 'startup' }, listing = LISTING, reviews = [], appeals = [] } = {}) {
   await mockGemini(page); await mockMarketData(page)
-  if (login) await seedSession(page, { id: profile.uid ?? 'test-user' })
+  if (login) await seedSession(page, { id: profile.uid ?? TEST_UID })
   await page.addInitScript(([d, p]) => { localStorage.setItem('modu_device_id', d); localStorage.setItem('modu_user_profile', JSON.stringify(p)) }, [deviceId, profile])
   await page.route(`${REST}/**`, r => r.request().method() === 'GET' ? r.fulfill({ status: 200, contentType: 'application/json', body: '[]' }) : r.fulfill({ status: 204, body: '' }))
-  await page.route(`${REST}/listings*`, r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(r.request().url().includes('listing_type=eq.business') ? VENDOR : listing) }))
+  await page.route(`${REST}/listings*`, r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(((row) => (r.request().headers()['accept'] ?? '').includes('vnd.pgrst.object') ? row : [row])(/listing_type=eq\.business|id=eq\.b3427f0b/.test(r.request().url()) ? VENDOR : listing)) }))
   const state = { reviews: [...reviews], posted: [], patched: [], appeals: [...appeals], notifs: [] }
   await page.route(`${REST}/reviews*`, r => {
     const m = r.request().method()
@@ -78,7 +81,7 @@ async function base(page, { login = true, deviceId = 'buyer-dev', profile = { ca
 
 test('① 비로그인: 매물 상세에 후기 숫자·본문 없음, 안내 1줄만', async ({ page }) => {
   await base(page, { login: false, reviews: [R('a'), R('b')] })
-  await page.goto('/e2/rv-1')
+  await page.goto('/e2/53c7e9a6-c42a-4f1b-a35d-99c54532b46f')
   const sec = page.getByTestId('review-section')
   await expect(sec).toHaveAttribute('data-state', 'login')
   await expect(sec.getByTestId('review-login-notice')).toHaveText('로그인하면 볼 수 있어요')
@@ -87,8 +90,8 @@ test('① 비로그인: 매물 상세에 후기 숫자·본문 없음, 안내 1�
 })
 
 test('②·④ 양도인 본인: [방문 후기 남기기] 없음, [지우기] → 즉시 비노출 + 작성자 알림 1건 + 흔적 없음', async ({ page }) => {
-  const st = await base(page, { deviceId: 'seller-dev', profile: { category: 'seller', uid: 'seller-user' }, reviews: [R('a'), R('b')] })
-  await page.goto('/e2/rv-1')
+  const st = await base(page, { deviceId: 'seller-dev', profile: { category: 'seller', uid: SELLER_UID }, reviews: [R('a'), R('b')] })
+  await page.goto('/e2/53c7e9a6-c42a-4f1b-a35d-99c54532b46f')
   const sec = page.getByTestId('review-section')
   await expect(sec.getByTestId('review-count')).toHaveText('방문 후기 2건')
   await expect(sec.getByTestId('review-write-open')).toHaveCount(0)
@@ -107,7 +110,7 @@ test('②·④ 양도인 본인: [방문 후기 남기기] 없음, [지우기] �
 
 test('③ 창업준비: 달랐어요 선택 후 항목 칩 없이 제출 → 막힘, 채우면 저장(별점·평가 요소 없음)', async ({ page }) => {
   const st = await base(page, { reviews: [] })
-  await page.goto('/e2/rv-1')
+  await page.goto('/e2/53c7e9a6-c42a-4f1b-a35d-99c54532b46f')
   await page.getByTestId('review-write-open').click()
   const sheet = page.getByTestId('review-write-sheet')
   await expect(sheet.getByTestId('review-write-notice')).toHaveText('가서 보신 것만 적어 주세요 · 양도인이 지울 수 있어요')
@@ -122,15 +125,15 @@ test('③ 창업준비: 달랐어요 선택 후 항목 칩 없이 제출 → 막
   await sheet.getByTestId('review-body').fill('실제 면적이 더 작아 보였어요')
   await sheet.getByTestId('review-submit').click()
   await expect.poll(() => st.posted.length).toBe(1)
-  expect(st.posted[0]).toMatchObject({ target_type: 'listing', target_id: 'rv-1', author_user_id: 'test-user', author_axis: 'prep', chips: { when: '평일 점심', seen: ['외관'], match: '달랐어요', differs: ['면적'] }, body: '실제 면적이 더 작아 보였어요' })
+  expect(st.posted[0]).toMatchObject({ target_type: 'listing', target_id: '53c7e9a6-c42a-4f1b-a35d-99c54532b46f', author_user_id: TEST_UID, author_axis: 'prep', chips: { when: '평일 점심', seen: ['외관'], match: '달랐어요', differs: ['면적'] }, body: '실제 면적이 더 작아 보였어요' })
   expect(st.posted[0]).not.toHaveProperty('rating')
   await expect(page.getByTestId('review-count')).toHaveText('방문 후기 1건')
 })
 
 test('⑤·⑥ 기업회원 화면: [지우기] 없음·[이의신청] 있음 → 제출 즉시 비노출·건수 감소·작성자 알림', async ({ page }) => {
-  const vr = (id) => ({ ...R(id), target_type: 'vendor', target_id: 'v-1', chips: { what: '인테리어', progress: '완료까지' } })
-  const st = await base(page, { deviceId: 'vendor-dev', profile: { category: 'business', uid: 'vendor-user' }, reviews: [vr('a'), vr('b')] })
-  await page.goto('/e2b/v-1')
+  const vr = (id) => ({ ...R(id), target_type: 'vendor', target_id: 'b3427f0b-bbe3-486f-a3f6-8d62c6168efe', chips: { what: '인테리어', progress: '완료까지' } })
+  const st = await base(page, { deviceId: 'vendor-dev', profile: { category: 'business', uid: VENDOR_UID }, reviews: [vr('a'), vr('b')] })
+  await page.goto('/e2b/b3427f0b-bbe3-486f-a3f6-8d62c6168efe')
   await expect(page.getByTestId('vendor-name')).toHaveText('서교 인테리어')
   const sec = page.getByTestId('review-section')
   await expect(sec.getByTestId('review-count')).toHaveText('후기 2건')
@@ -140,15 +143,15 @@ test('⑤·⑥ 기업회원 화면: [지우기] 없음·[이의신청] 있음 �
   await page.getByTestId('appeal-not_customer').click()
   await page.getByTestId('appeal-submit').click()
   await expect(sec.getByTestId('review-count')).toHaveText('후기 1건')
-  expect(st.appeals[0]).toMatchObject({ review_id: 'a', vendor_user_id: 'vendor-user', reason_chip: 'not_customer' })
+  expect(st.appeals[0]).toMatchObject({ review_id: 'a', vendor_user_id: VENDOR_UID, reason_chip: 'not_customer' })
   expect(st.patched[0].blinded_until).toBeTruthy(); expect(st.patched[0].blind_reason).toBe('vendor_appeal')
   await expect.poll(() => st.notifs.length).toBe(1)
   expect(st.notifs[0]).toMatchObject({ user_id: 'u-a', type: 'review_appealed', title: `남기신 후기에 업체가 이의신청해서 ${REVIEWS.BLIND_DAYS}일간 보이지 않아요` })
 })
 
 test('⑨ 거래 완료 매물 → 소유자 뷰에서도 후기 섹션 비노출', async ({ page }) => {
-  await base(page, { deviceId: 'seller-dev', profile: { category: 'seller', uid: 'seller-user' }, listing: { ...LISTING, status: 'sold' }, reviews: [R('a')] })
-  await page.goto('/e2/rv-1')
+  await base(page, { deviceId: 'seller-dev', profile: { category: 'seller', uid: SELLER_UID }, listing: { ...LISTING, status: 'sold' }, reviews: [R('a')] })
+  await page.goto('/e2/53c7e9a6-c42a-4f1b-a35d-99c54532b46f')
   await expect(page.getByTestId('owner-notice-bar')).toBeVisible()
   await expect(page.getByTestId('review-section')).toHaveCount(0)
 })

@@ -15,10 +15,10 @@ import { vendorDetailView } from '../src/lib/vendorDetailView.js'
 
 const SUPABASE = 'https://edcqvmgqskeoegpqxlzy.supabase.co'
 const REST = `${SUPABASE}/rest/v1`
-const VENDOR = { id: 'v-1', device_id: 'vendor-dev', user_id: 'vendor-user', listing_type: 'business', status: 'published', shop_name: '서교 인테리어', biz_tagline: '테스트 업체', biz_tags: [], address: '서울 마포구 서교동 1' }
+const VENDOR = { id: 'b3427f0b-bbe3-486f-a3f6-8d62c6168efe', device_id: 'vendor-dev', user_id: '9e0d0000-0000-4000-8000-000000000001', listing_type: 'business', status: 'published', shop_name: '서교 인테리어', biz_tagline: '테스트 업체', biz_tags: [], address: '서울 마포구 서교동 1' }
 const H = (n) => new Date(Date.now() + n * 36e5).toISOString()
-const INV = (over = {}) => ({ id: 'inv-1', vendor_user_id: 'vendor-user', vendor_id: 'v-1', token: 'tok-1', expires_at: H(72), max_responses: 5, response_count: 0, closed_at: null, created_at: new Date().toISOString(), ...over })
-const T = (id, over = {}) => ({ id, invite_id: 'inv-1', vendor_user_id: 'vendor-user', display_name: `사장${id}`, business_type: '카페', chip: '인테리어', body: `한마디 ${id}`, voice_url: null, voice_sec: null, position: null, approved_at: null, removed_at: null, created_at: new Date(Date.now() - 36e5).toISOString(), ...over })
+const INV = (over = {}) => ({ id: 'inv-1', vendor_user_id: '9e0d0000-0000-4000-8000-000000000001', vendor_id: 'b3427f0b-bbe3-486f-a3f6-8d62c6168efe', token: 'tok-1', expires_at: H(72), max_responses: 5, response_count: 0, closed_at: null, created_at: new Date().toISOString(), ...over })
+const T = (id, over = {}) => ({ id, invite_id: 'inv-1', vendor_user_id: '9e0d0000-0000-4000-8000-000000000001', display_name: `사장${id}`, business_type: '카페', chip: '인테리어', body: `한마디 ${id}`, voice_url: null, voice_sec: null, position: null, approved_at: null, removed_at: null, created_at: new Date(Date.now() - 36e5).toISOString(), ...over })
 
 test.describe('룰 유닛', () => {
   test('②·③·④·⑧ 초대 상태(open/full/expired/closed)·승인 상한·음성 30초·게이트·정렬', () => {
@@ -47,9 +47,9 @@ test.describe('룰 유닛', () => {
   })
 })
 
-async function base(page, { login = true, deviceId = 'vendor-dev', profile = { category: 'business', uid: 'vendor-user' }, invites = [], takes = [], vendor = VENDOR, vendors = [vendor] } = {}) {
+async function base(page, { login = true, deviceId = 'vendor-dev', profile = { category: 'business', uid: '9e0d0000-0000-4000-8000-000000000001' }, invites = [], takes = [], vendor = VENDOR, vendors = [vendor] } = {}) {
   await mockGemini(page); await mockMarketData(page)
-  if (login) await seedSession(page, { id: profile.uid ?? 'test-user' })
+  if (login) await seedSession(page, { id: profile.uid ?? '9e0d0000-0000-4000-8000-000000000004' })
   await page.addInitScript(([d, p]) => { localStorage.setItem('modu_device_id', d); localStorage.setItem('modu_user_profile', JSON.stringify(p)) }, [deviceId, profile])
   await page.route(`${REST}/**`, r => r.request().method() === 'GET' ? r.fulfill({ status: 200, contentType: 'application/json', body: '[]' }) : r.fulfill({ status: 204, body: '' }))
   await page.route(`${REST}/listings*`, r => {
@@ -96,7 +96,7 @@ test('① 기업회원 [한마디 부탁하기] → 초대 생성(72시간·5명
   await expect(page.getByText('72시간 동안 5분까지 답할 수 있어요')).toBeVisible()
   await page.getByTestId('take-invite-create').click()
   await expect.poll(() => st.postedInvites.length).toBe(1)
-  expect(st.postedInvites[0]).toMatchObject({ vendor_user_id: 'vendor-user', vendor_id: 'v-1', max_responses: 5 })
+  expect(st.postedInvites[0]).toMatchObject({ vendor_user_id: '9e0d0000-0000-4000-8000-000000000001', vendor_id: 'b3427f0b-bbe3-486f-a3f6-8d62c6168efe', max_responses: 5 })
   expect(new Date(st.postedInvites[0].expires_at).getTime() - Date.now()).toBeGreaterThan(71 * 36e5)
   await expect(page.getByTestId('take-invite-active')).toContainText('답변 0/5')
   const token = st.invites[0].token
@@ -117,7 +117,7 @@ test('① 기업회원 [한마디 부탁하기] → 초대 생성(72시간·5명
   await guest.getByTestId('take-biz').fill('카페')
   await guest.getByTestId('take-submit').click()
   await expect(guest.getByTestId('take-done')).toHaveText('업체가 확인한 뒤에 프로필에 올라가요')
-  expect(gst.postedTakes[0]).toMatchObject({ invite_id: 'inv-1', vendor_user_id: 'vendor-user', display_name: '서교동 카페 사장', business_type: '카페', chip: '인테리어', body: '공사 기간을 지켜 주셨어요', voice_url: null })
+  expect(gst.postedTakes[0]).toMatchObject({ invite_id: 'inv-1', vendor_user_id: '9e0d0000-0000-4000-8000-000000000001', display_name: '서교동 카페 사장', business_type: '카페', chip: '인테리어', body: '공사 기간을 지켜 주셨어요', voice_url: null })
   for (const k of ['email', 'phone', 'user_id', 'device_id']) expect(gst.postedTakes[0]).not.toHaveProperty(k)
   await ctx.close()
 })
@@ -150,8 +150,8 @@ test('④·⑥ 관리 화면: 승인 3개 상태에서 4번째 [올리기] 막�
 
 test('⑤ 기업회원 프로필: 후기 칸 → 한마디 칸 순서, 고정 문안 2줄, 승인 3개만 표시', async ({ page }) => {
   const takes = [T('a', { approved_at: 'x', position: 1 }), T('b', { approved_at: 'x', position: 2, body: null, voice_url: 'https://example.com/v.webm', voice_sec: 12 }), T('c', { approved_at: 'x', position: 3 }), T('d')]
-  await base(page, { deviceId: 'buyer-dev', profile: { category: 'startup', uid: 'buyer-user' }, takes })
-  await page.goto('/e2b/v-1')
+  await base(page, { deviceId: 'buyer-dev', profile: { category: 'startup', uid: '9e0d0000-0000-4000-8000-000000000002' }, takes })
+  await page.goto('/e2b/b3427f0b-bbe3-486f-a3f6-8d62c6168efe')
   const review = page.getByTestId('review-section'); const sec = page.getByTestId('takes-section')
   await expect(review.getByTestId('review-foot')).toHaveText('모두 회원이 남긴 후기 · 업체가 고르지 않아요')
   await expect(sec.getByTestId('takes-foot')).toHaveText('업체가 초대한 분들이 남긴 말이에요 · 업체가 골라서 올려요')
@@ -189,7 +189,7 @@ test('⑧ 음성 모드: 30초 안내, 녹음 없이 제출 → 거부 (업로�
 test('업체 상세는 저장된 분류·서비스·소재지·서비스 지역·전국·비대면·수정 소개글을 구별한다', async ({ page }) => {
   const vendor = { ...VENDOR, biz_category: 'consulting', biz_services: ['점포 중개', '창업 컨설팅'], biz_service_areas: [{ province: '경기도', district: '성남시' }], biz_nationwide: true, biz_remote: true, edited_texts: { description: '직접 수정한 소개\n두 번째 줄' }, ai_draft: { description: '이전 소개' } }
   await base(page, { vendor })
-  await page.goto('/e2b/v-1')
+  await page.goto('/e2b/b3427f0b-bbe3-486f-a3f6-8d62c6168efe')
   await expect(page.getByTestId('vendor-category')).toHaveText('중개·컨설팅')
   await expect(page.getByTestId('vendor-services')).toHaveText('점포 중개 · 창업 컨설팅')
   await expect(page.getByTestId('vendor-address')).toHaveText('소재지 · 서울 마포구 서교동 1')
@@ -198,7 +198,7 @@ test('업체 상세는 저장된 분류·서비스·소재지·서비스 지역�
   await expect(page.getByTestId('vendor-description')).toHaveText('직접 수정한 소개\n두 번째 줄')
   await expect(page.getByTestId('takes-manage-link')).toBeVisible()
   await page.getByTestId('takes-manage-link').click()
-  await expect(page).toHaveURL(/\/business\/takes\?vendorId=v-1/)
+  await expect(page).toHaveURL(/\/business\/takes\?vendorId=b3427f0b-bbe3-486f-a3f6-8d62c6168efe/)
 })
 
 test('업체 상세는 두 숨김 설정과 빈 소개글을 존중하고 없는 사실을 만들지 않는다', () => {
@@ -212,13 +212,13 @@ test('업체 상세는 두 숨김 설정과 빈 소개글을 존중하고 없는
 })
 
 test('같은 계정 업체 A의 한마디는 업체 B와 다른 계정 업체 C에 표시되지 않는다', async ({ page }) => {
-  const vendors = [VENDOR, { ...VENDOR, id: 'v-2', shop_name: '업체 B' }, { ...VENDOR, id: 'v-3', user_id: 'other-user', device_id: 'other-device', shop_name: '업체 C' }]
+  const vendors = [VENDOR, { ...VENDOR, id: 'b3427f0b-bbe3-486f-a3f6-8d62c6168002', shop_name: '업체 B' }, { ...VENDOR, id: 'b3427f0b-bbe3-486f-a3f6-8d62c6168003', user_id: '9e0d0000-0000-4000-8000-000000000003', device_id: 'other-device', shop_name: '업체 C' }]
   const st = await base(page, { vendors, takes: [T('a', { approved_at: 'x', position: 1 })] })
-  await page.goto('/e2b/v-1')
+  await page.goto('/e2b/b3427f0b-bbe3-486f-a3f6-8d62c6168efe')
   await expect(page.getByTestId('take-item')).toHaveCount(1)
-  for (const id of ['v-2', 'v-3']) {
+  for (const id of ['b3427f0b-bbe3-486f-a3f6-8d62c6168002', 'b3427f0b-bbe3-486f-a3f6-8d62c6168003']) {
     await page.goto(`/e2b/${id}`)
-    await expect(page.getByTestId('vendor-name')).toHaveText(id === 'v-2' ? '업체 B' : '업체 C')
+    await expect(page.getByTestId('vendor-name')).toHaveText(id === 'b3427f0b-bbe3-486f-a3f6-8d62c6168002' ? '업체 B' : '업체 C')
     await expect.poll(() => st.requests.some(url => new URL(url).searchParams.get('vendor_take_invites.vendor_id') === `eq.${id}`)).toBe(true)
     await expect(page.getByTestId('take-item')).toHaveCount(0)
   }
@@ -226,17 +226,17 @@ test('같은 계정 업체 A의 한마디는 업체 B와 다른 계정 업체 C�
 })
 
 test('한 계정의 업체 관리·초대·승인 상한·내리기·정렬은 선택한 업체에만 적용된다', async ({ page }) => {
-  const vendors = [VENDOR, { ...VENDOR, id: 'v-2', shop_name: '업체 B' }]
-  const inviteB = INV({ id: 'inv-b', vendor_id: 'v-2', token: 'tok-b' })
+  const vendors = [VENDOR, { ...VENDOR, id: 'b3427f0b-bbe3-486f-a3f6-8d62c6168002', shop_name: '업체 B' }]
+  const inviteB = INV({ id: 'inv-b', vendor_id: 'b3427f0b-bbe3-486f-a3f6-8d62c6168002', token: 'tok-b' })
   const takes = [T('a'), ...['b1', 'b2', 'b3'].map((id, i) => T(id, { invite_id: 'inv-b', approved_at: 'x', position: i + 1 }))]
   const st = await base(page, { vendors, invites: [INV({ closed_at: H(-1) }), inviteB], takes })
-  await page.goto('/business/takes?vendorId=v-1')
-  await expect(page.getByTestId('takes-vendor-select')).toHaveValue('v-1')
+  await page.goto('/business/takes?vendorId=b3427f0b-bbe3-486f-a3f6-8d62c6168efe')
+  await expect(page.getByTestId('takes-vendor-select')).toHaveValue('b3427f0b-bbe3-486f-a3f6-8d62c6168efe')
   await expect(page.getByTestId('take-approved')).toHaveCount(0)
   await expect(page.getByTestId('take-pending')).toHaveCount(1)
   const blocked = await page.evaluate(async () => {
     const { approveTake, declineTake, removeTake, reorderTakes } = await import('/src/lib/vendorTakes.js')
-    return [await approveTake({ id: 'b1' }, 'v-1'), await declineTake({ id: 'b1' }, 'v-1'), await removeTake({ id: 'b1' }, 'v-1'), await reorderTakes(['b1', 'b2', 'b3'], 'v-1')]
+    return [await approveTake({ id: 'b1' }, 'b3427f0b-bbe3-486f-a3f6-8d62c6168efe'), await declineTake({ id: 'b1' }, 'b3427f0b-bbe3-486f-a3f6-8d62c6168efe'), await removeTake({ id: 'b1' }, 'b3427f0b-bbe3-486f-a3f6-8d62c6168efe'), await reorderTakes(['b1', 'b2', 'b3'], 'b3427f0b-bbe3-486f-a3f6-8d62c6168efe')]
   })
   expect(blocked).toEqual([{ ok: false, reason: 'vendor' }, false, false, false])
   expect(st.patchedTakes).toHaveLength(0)
@@ -245,9 +245,9 @@ test('한 계정의 업체 관리·초대·승인 상한·내리기·정렬은 �
   expect(st.patchedTakes).toEqual([expect.objectContaining({ id: 'a', position: 1 })])
   await page.getByTestId('take-invite-create').click()
   await expect.poll(() => st.postedInvites.length).toBe(1)
-  expect(st.patchedInvites.at(-1).params).toMatchObject({ vendor_id: 'eq.v-1', vendor_user_id: 'eq.vendor-user' })
+  expect(st.patchedInvites.at(-1).params).toMatchObject({ vendor_id: 'eq.b3427f0b-bbe3-486f-a3f6-8d62c6168efe', vendor_user_id: 'eq.9e0d0000-0000-4000-8000-000000000001' })
   expect(st.invites.find(i => i.id === 'inv-b').closed_at).toBeNull()
-  await page.getByTestId('takes-vendor-select').selectOption('v-2')
+  await page.getByTestId('takes-vendor-select').selectOption('b3427f0b-bbe3-486f-a3f6-8d62c6168002')
   await expect(page.getByTestId('take-approved')).toHaveCount(3)
   await expect(page.getByTestId('take-pending')).toHaveCount(0)
   await expect(page.getByTestId('take-invite-active')).toBeVisible()
@@ -260,7 +260,7 @@ test('한 계정의 업체 관리·초대·승인 상한·내리기·정렬은 �
 })
 
 test('잘못된 업체 관리 주소나 다중 업체 미선택 상태에서는 초대·한마디를 불러오지 않는다', async ({ page }) => {
-  const st = await base(page, { vendors: [VENDOR, { ...VENDOR, id: 'v-2' }], takes: [T('a', { approved_at: 'x', position: 1 })] })
+  const st = await base(page, { vendors: [VENDOR, { ...VENDOR, id: 'b3427f0b-bbe3-486f-a3f6-8d62c6168002' }], takes: [T('a', { approved_at: 'x', position: 1 })] })
   for (const path of ['/business/takes?vendorId=not-owned', '/business/takes']) {
     await page.goto(path)
     await expect(page.getByTestId('takes-vendor-select')).toHaveValue('')
@@ -271,7 +271,7 @@ test('잘못된 업체 관리 주소나 다중 업체 미선택 상태에서는 
 })
 
 test('같은 계정의 다른 업체 대기함이 차도 현재 업체의 초대 응답을 막지 않는다', async ({ page }) => {
-  const inviteB = INV({ id: 'inv-b', vendor_id: 'v-2', token: 'tok-b' })
+  const inviteB = INV({ id: 'inv-b', vendor_id: 'b3427f0b-bbe3-486f-a3f6-8d62c6168002', token: 'tok-b' })
   const st = await base(page, { login: false, deviceId: 'guest-dev', profile: { category: 'startup' }, invites: [INV(), inviteB], takes: Array.from({ length: TAKES.MAX_PENDING }, (_, i) => T(`b${i}`, { invite_id: 'inv-b' })) })
   await page.goto('/take/tok-1')
   await page.getByTestId('take-chip-인테리어').click()
@@ -293,8 +293,8 @@ test('업체 연결이 없는 이전 초대는 다른 업체에 임의 귀속하
 })
 
 test('타 계정 업체와 계정 소유자가 없는 업체에는 직접 호출로도 초대·응답·관리를 만들지 못한다', async ({ page }) => {
-  const other = { ...VENDOR, id: 'v-other', user_id: 'other-user' }
-  const anonymous = { ...VENDOR, id: 'v-anon', user_id: null }
+  const other = { ...VENDOR, id: 'v-other', user_id: '9e0d0000-0000-4000-8000-000000000003' }
+  const anonymous = { ...VENDOR, id: '1e5b4fec-445d-4bd8-a8e5-008e754ad711', user_id: null }
   const forged = INV({ id: 'inv-forged', vendor_id: other.id, token: 'forged' })
   const st = await base(page, { vendors: [VENDOR, other, anonymous], invites: [forged], takes: [T('forged', { invite_id: forged.id })] })
   await page.goto('/business/takes?vendorId=v-other')
@@ -302,7 +302,7 @@ test('타 계정 업체와 계정 소유자가 없는 업체에는 직접 호출
   const blocked = await page.evaluate(async ({ forged, anonymousId }) => {
     const { createInvite, fetchActiveInvite, fetchMyTakes, submitTake } = await import('/src/lib/vendorTakes.js')
     const payload = { displayName: '사장', chip: '기타', body: '한마디' }
-    return [await createInvite(forged.vendor_id), await createInvite(anonymousId), await fetchActiveInvite(forged.vendor_id), await fetchMyTakes(forged.vendor_id), await submitTake(forged, payload), await submitTake({ ...forged, vendor_id: anonymousId }, payload), await submitTake({ ...forged, vendor_id: 'v-1' }, payload)]
+    return [await createInvite(forged.vendor_id), await createInvite(anonymousId), await fetchActiveInvite(forged.vendor_id), await fetchMyTakes(forged.vendor_id), await submitTake(forged, payload), await submitTake({ ...forged, vendor_id: anonymousId }, payload), await submitTake({ ...forged, vendor_id: 'b3427f0b-bbe3-486f-a3f6-8d62c6168efe' }, payload)]
   }, { forged, anonymousId: anonymous.id })
   expect(blocked).toEqual([{ ok: false, reason: 'vendor' }, { ok: false, reason: 'vendor' }, null, [], { ok: false, reason: 'closed' }, { ok: false, reason: 'closed' }, { ok: false, reason: 'closed' }])
   expect(st.postedInvites).toHaveLength(0)
@@ -313,23 +313,23 @@ test('타 계정 업체와 계정 소유자가 없는 업체에는 직접 호출
 })
 
 test('공개 한마디는 실제 업체 소유자·초대 계정·응답 계정이 모두 일치해야 한다', async ({ page }) => {
-  const forged = INV({ id: 'inv-forged', token: 'forged', vendor_user_id: 'other-user' })
+  const forged = INV({ id: 'inv-forged', token: 'forged', vendor_user_id: '9e0d0000-0000-4000-8000-000000000003' })
   const takes = [
     T('valid', { approved_at: 'x', position: 1 }),
     T('bad-invite', { invite_id: forged.id, approved_at: 'x', position: 2 }),
-    T('bad-take', { vendor_user_id: 'other-user', approved_at: 'x', position: 2 }),
-    T('both-wrong', { invite_id: forged.id, vendor_user_id: 'other-user', approved_at: 'x', position: 3 }),
+    T('bad-take', { vendor_user_id: '9e0d0000-0000-4000-8000-000000000003', approved_at: 'x', position: 2 }),
+    T('both-wrong', { invite_id: forged.id, vendor_user_id: '9e0d0000-0000-4000-8000-000000000003', approved_at: 'x', position: 3 }),
   ]
-  const anonymous = { ...VENDOR, id: 'v-anon', user_id: null }
+  const anonymous = { ...VENDOR, id: '1e5b4fec-445d-4bd8-a8e5-008e754ad711', user_id: null }
   const st = await base(page, { login: false, deviceId: 'guest-dev', profile: { category: 'startup' }, vendors: [VENDOR, anonymous], invites: [INV(), forged, INV({ id: 'inv-anon', vendor_id: anonymous.id, token: 'anon' })], takes: [...takes, T('anon', { invite_id: 'inv-anon', approved_at: 'x', position: 1 })] })
-  await page.goto('/e2b/v-1')
+  await page.goto('/e2b/b3427f0b-bbe3-486f-a3f6-8d62c6168efe')
   await expect(page.getByTestId('take-item')).toHaveCount(1)
   await expect(page.getByTestId('take-item')).toContainText('사장valid')
   const request = st.requests.find(url => url.includes('/vendor_takes?'))
   const params = new URL(request).searchParams
-  expect(params.get('vendor_user_id')).toBe('eq.vendor-user')
-  expect(params.get('vendor_take_invites.vendor_user_id')).toBe('eq.vendor-user')
-  await page.goto('/e2b/v-anon')
+  expect(params.get('vendor_user_id')).toBe('eq.9e0d0000-0000-4000-8000-000000000001')
+  expect(params.get('vendor_take_invites.vendor_user_id')).toBe('eq.9e0d0000-0000-4000-8000-000000000001')
+  await page.goto('/e2b/1e5b4fec-445d-4bd8-a8e5-008e754ad711')
   await expect(page.getByTestId('vendor-name')).toBeVisible()
   await expect(page.getByTestId('takes-section')).toHaveCount(0)
   await page.goto('/take/anon')

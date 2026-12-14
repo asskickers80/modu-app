@@ -12,7 +12,7 @@ const ME = 'guide-nav-device'
 
 // 1~4단계를 모두 완료한 매물 (사진 3장 + 소개글 확인 + 공개)
 const DONE_LISTING = {
-  id: 'l1', device_id: ME, status: 'published',
+  id: '5a101e98-4a4f-41b9-af64-b244c6bd43f4', device_id: ME, listing_type: 'seller', status: 'published',
   shop_name: '가이드 테스트', shop_name_public: true,
   address: '서울 마포구 서교동 332-4', transfer_fee: '3000', transfer_type: 'full',
   area: '33', biz_type: '카페·커피전문점',
@@ -45,10 +45,10 @@ const expand = page => page.getByTestId('guide-summary').click()
 
 test.describe('완료된 단계도 탭하면 이동한다', () => {
   const CASES = [
-    ['register', '/e2/l1', '매물 등록 → 매물 상세(소유자 모드)'],
-    ['photos', '/e1/3?edit=l1', '내부 사진 → 사진 관리 화면'],
-    ['draft', '/e1/2?edit=l1', '소개글 다듬기 → 소개글 편집'],
-    ['publish', '/e2/l1', '매물 공개하기 → 매물 상세'],
+    ['register', '/e2/5a101e98-4a4f-41b9-af64-b244c6bd43f4', '매물 등록 → 매물 상세(소유자 모드)'],
+    ['photos', '/e1/3?edit=5a101e98-4a4f-41b9-af64-b244c6bd43f4', '내부 사진 → 사진 관리 화면'],
+    ['draft', '/e1/2?edit=5a101e98-4a4f-41b9-af64-b244c6bd43f4', '소개글 다듬기 → 소개글 편집'],
+    ['publish', '/e2/5a101e98-4a4f-41b9-af64-b244c6bd43f4', '매물 공개하기 → 매물 상세'],
   ]
 
   for (const [id, url, label] of CASES) {
@@ -126,6 +126,6 @@ test.describe('진행 중 단계의 CTA 동작은 현행 유지', () => {
     await expect(page.getByTestId('guide-chevron-photos')).toHaveCount(0)
 
     await page.getByTestId('guide-photos').click()
-    await expect(page).toHaveURL('/e1/3?edit=l1')
+    await expect(page).toHaveURL('/e1/3?edit=5a101e98-4a4f-41b9-af64-b244c6bd43f4')
   })
 })

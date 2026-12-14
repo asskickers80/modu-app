@@ -6,7 +6,7 @@
  * C. 업종 미입력 매물까지 재질문 확장
  */
 import { test, expect } from './fixtures.js'
-import { mockGemini, mockMarketData } from './helpers.js'
+import { mockGemini, mockMarketData, rowsForUrl } from './helpers.js'
 
 const SUPABASE = 'https://edcqvmgqskeoegpqxlzy.supabase.co/rest/v1'
 const LISTINGS = `${SUPABASE}/listings*`
@@ -15,7 +15,7 @@ const MESSAGES = `${SUPABASE}/messages*`
 const ME = 'nego-device'
 
 const BASE = {
-  id: 'l1', device_id: ME, status: 'published',
+  id: '5a101e98-4a4f-41b9-af64-b244c6bd43f4', device_id: ME, status: 'published',
   shop_name: '협의 테스트 카페', shop_name_public: true,
   address: '서울 마포구 서교동 332-4',
   deposit: '3000', monthly_rent: '200', transfer_fee: '3000', transfer_type: 'full',
@@ -33,19 +33,26 @@ function seed(page) {
   }, ME)
 }
 
-/** 홈(목록)·E2(단건)를 Accept 헤더로 구분해 응답 */
+/** 홈(목록)·E2(단건)를 Accept 헤더로 구분해 응답. 저장(PATCH)은 실제 서버처럼 {id,status,updated_at} 단건을 돌려준다. */
 function mockListing(page, row, onPatch) {
+  let current = row
   return page.route(LISTINGS, async route => {
     const req = route.request()
     if (req.method() === 'PATCH') {
+      const patch = JSON.parse(req.postData() ?? '{}')
       onPatch?.(req)
-      await route.fulfill({ status: 200, contentType: 'application/json', body: '[]' })
+      current = { ...current, ...patch }
+      await route.fulfill({
+        status: 200, contentType: 'application/json',
+        body: JSON.stringify({ id: current.id, status: current.status, updated_at: patch.updated_at ?? new Date().toISOString() }),
+      })
       return
     }
     const single = (req.headers()['accept'] ?? '').includes('vnd.pgrst.object')
+    const rows = rowsForUrl([current], req.url())
     await route.fulfill({
       status: 200, contentType: 'application/json',
-      body: JSON.stringify(single ? row : [row]),
+      body: JSON.stringify(single ? rows[0] ?? null : rows),
     })
   })
 }
@@ -66,7 +73,7 @@ test.describe('A. 협의중 status', () => {
     await mockListing(page, BASE, req => { body = JSON.parse(req.postData() ?? '{}') })
     await mockD4(page)
 
-    await page.goto('/e2/l1')
+    await page.goto('/e2/5a101e98-4a4f-41b9-af64-b244c6bd43f4')
     await page.getByTestId('owner-status-negotiate').click()
 
     await expect(page.getByText('협의 중으로 바꿨어요')).toBeVisible()
@@ -76,7 +83,7 @@ test.describe('A. 협의중 status', () => {
   test('협의중 → 공개 중으로 되돌리기 가능, 숨기기·거래완료 버튼은 없음', async ({ page }) => {
     await mockListing(page, { ...BASE, status: 'negotiating' })
     await mockD4(page)
-    await page.goto('/e2/l1')
+    await page.goto('/e2/5a101e98-4a4f-41b9-af64-b244c6bd43f4')
 
     await expect(page.getByTestId('owner-status-republish')).toBeVisible()
     // '거래 완료' 별도 버튼 제거 — 거래 종료는 '매물 내리기' 마감 흐름 (close-flow-peer-stats)
@@ -89,7 +96,7 @@ test.describe('A. 협의중 status', () => {
   test('거래완료는 종착 — 어떤 상태 전환도 없다', async ({ page }) => {
     await mockListing(page, { ...BASE, status: 'completed' })
     await mockD4(page)
-    await page.goto('/e2/l1')
+    await page.goto('/e2/5a101e98-4a4f-41b9-af64-b244c6bd43f4')
 
     for (const id of ['negotiate', 'republish', 'hide', 'publish', 'complete']) {
       await expect(page.getByTestId(`owner-status-${id}`)).toHaveCount(0)
@@ -99,7 +106,7 @@ test.describe('A. 협의중 status', () => {
   test('숨김에서는 협의 시작이 뜨지 않는다 (hidden은 현행 유지)', async ({ page }) => {
     await mockListing(page, { ...BASE, status: 'hidden' })
     await mockD4(page)
-    await page.goto('/e2/l1')
+    await page.goto('/e2/5a101e98-4a4f-41b9-af64-b244c6bd43f4')
 
     await expect(page.getByTestId('owner-status-publish')).toBeVisible()
     await expect(page.getByTestId('owner-status-negotiate')).toHaveCount(0)
@@ -108,7 +115,7 @@ test.describe('A. 협의중 status', () => {
   test('협의중 매물은 방문자도 볼 수 있고 문의도 가능', async ({ page }) => {
     await mockListing(page, { ...BASE, status: 'negotiating', device_id: 'someone-else' })
     await mockD4(page)
-    await page.goto('/e2/l1')
+    await page.goto('/e2/5a101e98-4a4f-41b9-af64-b244c6bd43f4')
 
     await expect(page.getByText('매물을 찾을 수 없어요')).toHaveCount(0)
     await expect(page.getByText('DM으로 문의하기')).toBeVisible()
@@ -118,7 +125,7 @@ test.describe('A. 협의중 status', () => {
   test('숨김 매물은 여전히 방문자에게 안 보인다', async ({ page }) => {
     await mockListing(page, { ...BASE, status: 'hidden', device_id: 'someone-else' })
     await mockD4(page)
-    await page.goto('/e2/l1')
+    await page.goto('/e2/5a101e98-4a4f-41b9-af64-b244c6bd43f4')
 
     await expect(page.getByText('매물을 찾을 수 없어요')).toBeVisible()
   })
@@ -135,7 +142,7 @@ test.describe('A. 협의중 status', () => {
     await page.route(LISTINGS, async route => {
       const url = decodeURIComponent(route.request().url())
       const m = url.match(/status=in\.\(([^)]*)\)/)
-      const rows = [{ ...BASE, status: 'negotiating', device_id: 'someone-else' }]
+      const rows = rowsForUrl([{ ...BASE, status: 'negotiating', device_id: 'someone-else' }], route.request().url())
         .filter(r => !m || m[1].split(',').includes(r.status))
       await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(rows) })
     })

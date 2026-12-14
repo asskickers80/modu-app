@@ -3,7 +3,8 @@
  * 초안 규칙(공개/비공개/프랜차이즈/임대) · 편집·왕복 보존 · 표시 단일 소스 · 자리 채움 부재
  */
 import { test, expect } from './fixtures.js'
-import { mockGemini, mockMarketData, agreeListingTerms, passPublishGate } from './helpers.js'
+import { mockGemini, mockMarketData, agreeListingTerms, passPublishGate, seedSession } from './helpers.js'
+import { installListingCutoverMock, TEST_ACTOR } from './listing-cutover-fixture.js'
 import { buildSellerTitleDraft, buildLandlordTitleDraft, displayTitle } from '../src/lib/listingTitle.js'
 import { listingToContext, listingToLandlordContext } from '../src/lib/completeness.js'
 
@@ -50,10 +51,8 @@ test.describe('제목 초안 규칙', () => {
 // ── 편집·저장 ────────────────────────────────────────────────
 test('E1p: 제목 입력창에 초안 자동 채움 → 수정 → INSERT payload에 저장', async ({ page }) => {
   await mockGemini(page)
-  let inserted = null
-  await page.route(`${SUPABASE}/listings*`, async r => r.request().method() === 'POST'
-    ? (inserted = JSON.parse(r.request().postData()), r.fulfill({ status: 201, contentType: 'application/json', body: '[{"id":"t1"}]' }))
-    : r.fulfill({ status: 200, contentType: 'application/json', body: '[]' }))
+  await seedSession(page, { id: TEST_ACTOR })
+  const mock = await installListingCutoverMock(page, { actorId: TEST_ACTOR })
 
   await page.goto('/e1p/1')
   await page.getByRole('button', { name: '예시 ✦' }).click()
@@ -73,15 +72,16 @@ test('E1p: 제목 입력창에 초안 자동 채움 → 수정 → INSERT payloa
   await page.getByRole('button', { name: /휴대폰 본인인증/ }).click()
   await page.getByRole('button', { name: '대시보드로 이동' }).click({ timeout: 5000 })
   await expect(page).toHaveURL(/\/a7\/landlord/)
-  await expect.poll(() => inserted).not.toBeNull()
-  const row = Array.isArray(inserted) ? inserted[0] : inserted
+  await expect.poll(() => mock.writes.length).toBe(1)
+  const row = mock.writes[0].payload
+  expect(mock.writes[0].operation).toBe('create')
   expect(row.title).toBe('역세권 코너 1층 상가')
 })
 
 // ── 표시 단일 소스 ───────────────────────────────────────────
 test('E2L 헤드라인: 저장된 title 표시 — "이름 미정 상가" 사망', async ({ page }) => {
   const ROW = {
-    id: 'tt-1', listing_type: 'landlord', deal_type: 'lease', status: 'published',
+    id: '1f3252bd-6d0f-45c4-8cfe-8bbd9ad85e56', listing_type: 'landlord', deal_type: 'lease', status: 'published',
     title: '인계동 대로변 1층 상가', address: '경기 수원시 팔달구 인계동 8',
     deposit: '3000', monthly_rent: '250', show_map: false,
     ai_draft: {}, edited_texts: {}, item_visibility: {}, image_urls: [], device_id: 'x',
@@ -95,7 +95,7 @@ test('E2L 헤드라인: 저장된 title 표시 — "이름 미정 상가" 사망
 
 test('E2L 헤드라인: title 없는 옛 상가는 초안 규칙 즉석 조합 (자리 채움 아님)', async ({ page }) => {
   const ROW = {
-    id: 'tt-2', listing_type: 'landlord', deal_type: 'lease', status: 'published',
+    id: 'dc0d7384-c646-4714-83aa-84c8e8cc950b', listing_type: 'landlord', deal_type: 'lease', status: 'published',
     title: null, address: '경기 수원시 팔달구 인계동 8', floor: '1', area: '54',
     deposit: '3000', monthly_rent: '250', show_map: false,
     ai_draft: {}, edited_texts: {}, item_visibility: {}, image_urls: [], device_id: 'x',
@@ -124,7 +124,7 @@ test('수정 진입 1단계: 제목 입력창 노출 + 저장된 title 채움 + 
   await mockGemini(page)
   await mockMarketData(page)
   const ROW = {
-    id: 'te-edit-1', listing_type: 'landlord', deal_type: 'lease', status: 'published',
+    id: 'd0924a77-604c-4e83-8a2f-1a2a2fbb0932', listing_type: 'landlord', deal_type: 'lease', status: 'published',
     title: '기존 저장 제목', address: '경기 수원시 팔달구 인계동 8 108호', address_detail: '108호',
     floor: '1', area: '54', deposit: '3000', monthly_rent: '250',
     ai_draft: { description: 'x' }, review_choices: { confirmedAt: 'x' }, edited_texts: {}, item_visibility: {},
@@ -139,12 +139,12 @@ test('수정 진입 1단계: 제목 입력창 노출 + 저장된 title 채움 + 
   await page.route(`${SUPABASE}/listings*`, async r => {
     if (r.request().method() === 'PATCH') {
       patched = JSON.parse(r.request().postData() || '{}')
-      return r.fulfill({ status: 200, contentType: 'application/json', body: '[]' })
+      return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ id: ROW.id, status: ROW.status, updated_at: new Date().toISOString() }) })
     }
     return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(ROW) })
   })
 
-  await page.goto('/e1p/1?edit=te-edit-1')
+  await page.goto('/e1p/1?edit=d0924a77-604c-4e83-8a2f-1a2a2fbb0932')
   const input = page.getByTestId('title-input')
   await expect(input).toHaveValue('기존 저장 제목') // 1단계 즉시 노출 + 왕복 복원
   await input.fill('인계동 역세권 1층 상가')

@@ -17,7 +17,7 @@ const EXISTING = '기존에 확정해 둔 소개글입니다. 이 문장이 유�
 const REWRITTEN = '모두가 새로 써본 소개글입니다.'
 
 const LISTING = {
-  id: 'l1', device_id: ME, status: 'published',
+  id: '3b1d0000-0000-4000-8000-000000000001', listing_type: 'seller', device_id: ME, status: 'published',
   shop_name: '테스트 카페', shop_name_public: true,
   address: '서울 마포구 서교동 332-4', address_detail: null,
   deposit: '3000', monthly_rent: '200', transfer_fee: '3000', transfer_type: 'full',
@@ -73,7 +73,7 @@ test.describe('소개글 다듬기 — 기존 글 편집', () => {
     await mockGeminiCounted(page, calls)
     await mockListing(page)
 
-    await page.goto('/e1/2?edit=l1')
+    await page.goto('/e1/2?edit=3b1d0000-0000-4000-8000-000000000001')
     await expect(page.getByTestId('block-description')).toContainText(EXISTING)
 
     // 기존 글이 보인 뒤에도 재생성이 돌지 않아야 함
@@ -86,7 +86,7 @@ test.describe('소개글 다듬기 — 기존 글 편집', () => {
     await mockGeminiCounted(page, calls)
     await mockListing(page)
 
-    await page.goto('/e1/2?edit=l1')
+    await page.goto('/e1/2?edit=3b1d0000-0000-4000-8000-000000000001')
     await expect(page.getByText('지금 소개글이에요')).toBeVisible()
   })
 
@@ -112,7 +112,7 @@ test.describe('소개글 다듬기 — 기존 글 편집', () => {
     await mockGeminiCounted(page, calls)
     await mockListing(page)
 
-    await page.goto('/e1/2?edit=l1')
+    await page.goto('/e1/2?edit=3b1d0000-0000-4000-8000-000000000001')
     await expect(page.getByTestId('rewrite-button')).toBeVisible()
     expect(calls.n).toBe(0)
 
@@ -126,7 +126,7 @@ test.describe('소개글 다듬기 — 기존 글 편집', () => {
     await mockGeminiCounted(page, calls)
     await mockListing(page)
 
-    await page.goto('/e1/2?edit=l1')
+    await page.goto('/e1/2?edit=3b1d0000-0000-4000-8000-000000000001')
     await page.getByTestId('rewrite-button').click()
 
     const sheet = page.getByTestId('rewrite-compare')
@@ -141,7 +141,7 @@ test.describe('소개글 다듬기 — 기존 글 편집', () => {
     await mockGeminiCounted(page, calls)
     await mockListing(page)
 
-    await page.goto('/e1/2?edit=l1')
+    await page.goto('/e1/2?edit=3b1d0000-0000-4000-8000-000000000001')
     await page.getByTestId('rewrite-button').click()
     await page.getByTestId('keep-current').click()
 
@@ -155,7 +155,7 @@ test.describe('소개글 다듬기 — 기존 글 편집', () => {
     await mockGeminiCounted(page, calls)
     await mockListing(page)
 
-    await page.goto('/e1/2?edit=l1')
+    await page.goto('/e1/2?edit=3b1d0000-0000-4000-8000-000000000001')
     await page.getByTestId('rewrite-button').click()
     await page.getByTestId('apply-new').click()
 
@@ -172,7 +172,7 @@ test.describe('소개글 다듬기 — 기존 글 편집', () => {
       edited_texts: { description: '사용자가 직접 고친 문장입니다.' },
     })
 
-    await page.goto('/e1/2?edit=l1')
+    await page.goto('/e1/2?edit=3b1d0000-0000-4000-8000-000000000001')
     await expect(page.getByTestId('block-description')).toContainText('사용자가 직접 고친 문장입니다.')
     expect(calls.n).toBe(0)
   })

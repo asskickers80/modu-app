@@ -21,7 +21,7 @@ const SUPABASE = 'https://edcqvmgqskeoegpqxlzy.supabase.co'
 const REST = `${SUPABASE}/rest/v1`
 const OLD = new Date(Date.now() - 200 * 864e5).toISOString()
 const L = (over = {}) => ({
-  id: 'sf-1', device_id: 'seller-dev', user_id: 'seller-user', listing_type: 'seller', status: 'published',
+  id: '94e33312-a4dd-4531-a128-e05b044f302d', device_id: 'seller-dev', user_id: '9e0d0000-0000-4000-8000-000000000005', listing_type: 'seller', status: 'published',
   shop_name: '판매자 카페', shop_name_public: true, address: '서울 마포구 서교동 332-4 1층', category_main: '카페·베이커리',
   deposit: '3000', monthly_rent: '200', transfer_fee: '3500', transfer_type: 'full', area: '33', floor: '1',
   ai_draft: {}, review_choices: {}, edited_texts: {}, image_urls: [], facilities: [], created_at: OLD, ...over,
@@ -33,12 +33,12 @@ test.describe('룰 유닛', () => {
     expect(ctx.created_at).toBeUndefined()            // 등록일은 재료가 아니다
     expect(ctx.checked_at).toBeTruthy()
     for (const q of ['언제 올라왔어요?', '올라온 지 얼마나 됐어요?', '이 매물 오래됐어요?', '가격 변동 있었나요?']) {
-      const r = routeListingQuestion('listing', 'sf-1', q, ctx)
+      const r = routeListingQuestion('listing', '94e33312-a4dd-4531-a128-e05b044f302d', q, ctx)
       expect(r.branch, q).toBe('owner')               // 데이터로 답하지 않는다
       expect(r.fields, q).toEqual([])
     }
     // 최근 확인일 질문은 ①로 답한다
-    const ok = routeListingQuestion('listing', 'sf-1', '이 매물 최근에 확인된 거예요?', ctx)
+    const ok = routeListingQuestion('listing', '94e33312-a4dd-4531-a128-e05b044f302d', '이 매물 최근에 확인된 거예요?', ctx)
     expect(ok.branch).toBe('data')
     expect(buildAnswer(ok.fields, ctx).text).toMatch(/\d+월 \d+일에 확인됐어요/)
     // 템플릿 풀
@@ -88,7 +88,7 @@ test.describe('룰 유닛', () => {
   })
 })
 
-async function base(page, { listing = L(), device = 'buyer-dev', profile = { category: 'startup' }, uid = 'buyer-user', notifs = [] } = {}) {
+async function base(page, { listing = L(), device = 'buyer-dev', profile = { category: 'startup' }, uid = '9e0d0000-0000-4000-8000-000000000002', notifs = [] } = {}) {
   await mockGemini(page); await mockMarketData(page)
   await seedSession(page, { id: uid })
   await page.addInitScript(([d, p]) => { localStorage.setItem('modu_device_id', d); localStorage.setItem('modu_user_profile', JSON.stringify(p)) }, [device, profile])
@@ -101,7 +101,7 @@ async function base(page, { listing = L(), device = 'buyer-dev', profile = { cat
 
 test('① 방문자 매물 상세: 등록일·"N일 전"·"올라온 지" 문자열 없음 / 확인 기록이 있으면 최근 확인일만', async ({ page }) => {
   await base(page)
-  await page.goto('/e2/sf-1')
+  await page.goto('/e2/94e33312-a4dd-4531-a128-e05b044f302d')
   await expect(page.getByTestId('listing-title')).toBeVisible().catch(() => {})
   const body = await page.locator('main').innerText()
   for (const bad of ['올라온 지', '일 전 등록', '등록일']) expect(body, bad).not.toContain(bad)
@@ -110,23 +110,23 @@ test('① 방문자 매물 상세: 등록일·"N일 전"·"올라온 지" 문자
   await expect(page.getByTestId('listing-checked-at')).toHaveCount(0)     // 기록 없음 → 줄 없음
 
   await base(page, { listing: L({ last_checked_at: new Date().toISOString() }) })
-  await page.goto('/e2/sf-1')
+  await page.goto('/e2/94e33312-a4dd-4531-a128-e05b044f302d')
   await expect(page.getByTestId('listing-checked-at')).toContainText('확인된 매물')
 })
 
 test('② 본인 매물(소유자 뷰): 등록일이 보인다', async ({ page }) => {
-  await base(page, { device: 'seller-dev', profile: { category: 'seller' }, uid: 'seller-user' })
-  await page.goto('/e2/sf-1')
+  await base(page, { device: 'seller-dev', profile: { category: 'seller' }, uid: '9e0d0000-0000-4000-8000-000000000005' })
+  await page.goto('/e2/94e33312-a4dd-4531-a128-e05b044f302d')
   await expect(page.getByTestId('owner-notice-bar')).toBeVisible()
   await expect(page.getByTestId('owner-registered-at')).toContainText('등록')
 })
 
 test('⑨ 내 관심 요약에 "가격 내린" 문자열 없음', async ({ page }) => {
-  const notifs = [{ id: 'n1', type: 'watch_price', payload: { down: true, listing_id: 'sf-1' }, sent_at: new Date().toISOString(), read_at: null }]
+  const notifs = [{ id: 'n1', type: 'watch_price', payload: { down: true, listing_id: '94e33312-a4dd-4531-a128-e05b044f302d' }, sent_at: new Date().toISOString(), read_at: null }]
   await base(page, { notifs })
   await page.route(`${REST}/watchlist*`, r => r.fulfill({
     status: 200, contentType: 'application/json',
-    body: JSON.stringify([{ id: 'w1', device_id: 'buyer-dev', target_type: 'listing', target_id: 'sf-1', created_at: new Date().toISOString() }]),
+    body: JSON.stringify([{ id: 'w1', device_id: 'buyer-dev', target_type: 'listing', target_id: '94e33312-a4dd-4531-a128-e05b044f302d', created_at: new Date().toISOString() }]),
   }))
   await page.goto('/favorites')
   const summary = page.getByTestId('favorites-summary')
@@ -142,7 +142,7 @@ const EDIT_ROW = (over = {}) => L({ id: 'sf-edit', transfer_fee: '3500', shop_na
 
 async function editFlow(page, { watchers = 5, lastPushAt = null, newFee = '3000' } = {}) {
   await mockGemini(page); await mockMarketData(page)
-  await seedSession(page, { id: 'seller-user' })
+  await seedSession(page, { id: '9e0d0000-0000-4000-8000-000000000005' })
   await page.addInitScript(() => { localStorage.setItem('modu_device_id', 'seller-dev'); localStorage.setItem('modu_user_profile', JSON.stringify({ category: 'seller' })) })
   const st = { notifs: [], ownerMsgs: [], patched: [] }
   await page.route(`${REST}/**`, r => r.request().method() === 'GET' ? r.fulfill({ status: 200, contentType: 'application/json', body: '[]' }) : r.fulfill({ status: 204, body: '' }))

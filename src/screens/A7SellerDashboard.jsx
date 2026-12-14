@@ -14,6 +14,9 @@ import ProfileSwitchSheet from '../components/ProfileSwitchSheet'
 import { ModuMark } from '../components/ModuMark'
 import BottomNav from '../components/BottomNav'
 import { supabase, getDeviceId } from '../lib/supabase'
+import { useAuth } from '../contexts/AuthContext'
+import { ownerListingQuery, isManagedListing, listingClient, listingWriteQuery } from '../lib/listingClient.js'
+import { updateLegacyClosure } from '../lib/legacyClosure.js'
 import { isUnread } from '../lib/unread'
 import { calcScore, listingToScoreInput, sellerNextHint } from '../lib/completeness'
 import { clearE1Draft } from './e1/E1Context'
@@ -82,6 +85,9 @@ function buildCoachSituation(listing) {
  */
 // 첫 문의 일시 라벨 — "7월 21일 첫 문의 도착"
 export default function A7SellerDashboard() {
+  const { user: listingUser } = useAuth()
+  const [listingLoadError, setListingLoadError] = useState(false)
+  const [ownerRetry, setOwnerRetry] = useState(0)
   const navigate = useNavigate()
   const { toast, showToast } = useToast()
   const profile = getProfile()
@@ -270,32 +276,31 @@ export default function A7SellerDashboard() {
     setMarketNewsLoading(false)
   }, [])
 
+  // 공통 매물 API(관리형) + 기존 자료(레거시) — 자기 축(seller) 매물만. 조회 오류는 '매물 0건'이 아니다.
   useEffect(() => {
-    const myId = getDeviceId()
-    supabase
-      .from('listings')
-      .select('*')
-      .eq('device_id', myId)
-      .eq('listing_type', 'seller') // 자기 축 매물만 — landlord 행이 양도인 홈에 섞이던 복제 증상 차단(listing-duplicate-fix)
-      .order('created_at', { ascending: false })
-      .then(({ data, error }) => {
-        if (error) {
-          console.error('[A7] 매물 조회 오류:', error.message)
-          setListingsLoading(false)
-          fetchCoaching(null)
-          return
-        }
-        const rows = data ?? []
-        console.log('[A7] myListings:', rows)
-        setMyListings(rows)
+    let active = true
+    setMyListings([]); setListingsLoading(true); setListingLoadError(false)
+    ownerListingQuery({ listingType: 'seller' }).then(({ data, error }) => {
+      if (!active) return
+      if (error) {
+        console.error('[A7] 매물 조회 오류:', error.message)
+        setListingLoadError(true)
         setListingsLoading(false)
-        const situation = rows[0] ? buildCoachSituation(rows[0]) : null
-        fetchCoaching(situation)
-        // daily_contents·market_news는 대분류(category_main) 기준으로 적재된다
-        fetchSellerGuide(rows[0]?.category_main || null)
-        fetchMarketNews(rows[0]?.category_main || null)
-      })
-  }, [fetchCoaching, fetchSellerGuide, fetchMarketNews, listingsVersion])
+        fetchCoaching(null)
+        return
+      }
+      const time = l => Date.parse(l.created_at ?? l.updated_at ?? '') || 0
+      const rows = (data ?? []).slice().sort((a, b) => time(b) - time(a))
+      setMyListings(rows)
+      setListingsLoading(false)
+      const situation = rows[0] ? buildCoachSituation(rows[0]) : null
+      fetchCoaching(situation)
+      // daily_contents·market_news는 대분류(category_main) 기준으로 적재된다
+      fetchSellerGuide(rows[0]?.category_main || null)
+      fetchMarketNews(rows[0]?.category_main || null)
+    })
+    return () => { active = false }
+  }, [fetchCoaching, fetchSellerGuide, fetchMarketNews, listingsVersion, listingUser?.id, ownerRetry])
 
   const primary = myListings[0]
 
@@ -382,18 +387,13 @@ export default function A7SellerDashboard() {
     const patch = {
       category_sub: sub.label,
       ksic_code: sub.ksic,
-      updated_at: new Date().toISOString(),
     }
     // 대분류부터 고른 경우 — 대분류와 표시용 라벨도 함께 채운다
     if (main) {
       patch.category_main = main
       patch.biz_type = sub.label
     }
-    const { error } = await supabase
-      .from('listings')
-      .update(patch)
-      .eq('id', subPromptTarget.id)
-      .eq('device_id', getDeviceId())
+    const { error } = await listingWriteQuery(subPromptTarget.id, patch)
     if (error) {
       showToast('업종 저장에 실패했어요. 다시 시도해 주세요.')
       return
@@ -420,11 +420,7 @@ export default function A7SellerDashboard() {
   // 3택 결과를 저장하고, 배치가 다시 안 건드리도록 resolved 표식을 찍는다
   const resolveClosure = async (patch, msg) => {
     if (!closureTarget) return
-    const { error } = await supabase
-      .from('listings')
-      .update({ ...patch, closure_resolved_at: new Date().toISOString(), updated_at: new Date().toISOString() })
-      .eq('id', closureTarget.id)
-      .eq('device_id', getDeviceId())
+    const { error } = await updateLegacyClosure(closureTarget.id, { ...patch, closure_resolved_at: new Date().toISOString() })
     if (error) {
       showToast('처리에 실패했어요. 다시 시도해 주세요.')
       return
@@ -446,11 +442,9 @@ export default function A7SellerDashboard() {
   // 매물 상태 변경 — 소유권(device_id) 확인 하에서만 update
   const updateListingStatus = async (next, msg) => {
     if (!primary) return
-    const { error } = await supabase
-      .from('listings')
-      .update({ status: next, updated_at: new Date().toISOString() })
-      .eq('id', primary.id)
-      .eq('device_id', getDeviceId())
+    // 관리형 매물의 재공개는 현재 동의를 다시 받아야 하므로 상세에서 처리한다
+    if (isManagedListing(primary) && ['published', 'negotiating'].includes(next)) { navigate('/e2/' + primary.id); return }
+    const { error } = await listingClient.updateStatus(primary.id, next).then(data => ({ data, error: null }), error => ({ error }))
     if (error) {
       showToast('상태 변경에 실패했어요. 다시 시도해 주세요.')
       return
@@ -522,7 +516,7 @@ export default function A7SellerDashboard() {
           )}
 
           {/* 홈의 중심 — 매물 0건이면 등록 CTA(온보딩), 1건 이상이면 내 매물 카드로 전환 */}
-          {listingsLoading ? (
+          {listingLoadError ? (<div role="alert" className="p-4 text-t14 text-gray-600">자료를 불러오지 못했어요. <button type="button" className="underline min-h-11" onClick={() => setOwnerRetry(v => v + 1)}>다시 시도</button></div>) : listingsLoading ? (
             /* 목록 로딩 중 — 빈 등록 CTA를 깜빡이지 않는다(뒤로가기 복귀 시 '매물 사라짐' 오인 방지) */
             <div className="mb-4 rounded-2xl border border-gray-100 px-4 py-5 text-t13 text-gray-300" data-testid="listing-loading">
               불러오는 중...

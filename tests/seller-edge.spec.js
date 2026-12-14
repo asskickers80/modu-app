@@ -6,7 +6,8 @@
  * 3. 중복 제출: E1/5 제출 버튼 이중 클릭 → Supabase insert 호출 횟수 확인
  */
 import { test, expect } from './fixtures.js'
-import { mockGemini, mockMarketData, seedInteriorPhotos, passPublishGate, agreeListingTerms } from './helpers.js'
+import { mockGemini, mockMarketData, seedInteriorPhotos, passPublishGate, agreeListingTerms, seedSession } from './helpers.js'
+import { installListingCutoverMock, TEST_ACTOR } from './listing-cutover-fixture.js'
 
 const SUPABASE_LISTINGS = 'https://edcqvmgqskeoegpqxlzy.supabase.co/rest/v1/listings*'
 
@@ -76,17 +77,11 @@ test.describe('E1 핵심 3 시나리오', () => {
 
   // ── 시나리오 2b: 제출 후 draft 삭제 ──────────────────────────
   test('시나리오2b: 제출 성공 후 sessionStorage draft 삭제됨', async ({ page }) => {
-    await page.route(SUPABASE_LISTINGS, async route => {
-      if (route.request().method() === 'POST') {
-        await route.fulfill({
-          status: 201,
-          contentType: 'application/json',
-          body: JSON.stringify([{ id: 'mock-draft-clear' }]),
-        })
-      } else {
-        await route.continue()
-      }
-    })
+    // 신규 등록은 로그인한 계정의 공통 API create로 저장된다.
+    await seedSession(page, { id: TEST_ACTOR })
+    const mock = await installListingCutoverMock(page, { actorId: TEST_ACTOR })
+    await mockGemini(page) // 공통 API 목의 외부 호스트 가드보다 나중에 등록해야 우선한다
+    await mockMarketData(page)
 
     await goToStep5(page)
 
@@ -99,6 +94,7 @@ test.describe('E1 핵심 3 시나리오', () => {
     await page.getByRole('button', { name: '매물 공개하기' }).click()
     await passPublishGate(page)
     await expect(page.getByText('매물이 공개됐어요!')).toBeVisible()
+    expect(mock.writes).toHaveLength(1)
 
     // 제출 후: draft가 삭제되어야 함
     const after = await page.evaluate(() => sessionStorage.getItem('modu_e1_draft'))

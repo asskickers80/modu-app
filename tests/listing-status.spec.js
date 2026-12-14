@@ -8,13 +8,14 @@
  * 5. 내 hidden 매물 E2 접근 → 보이되 숨김 상태 배너
  */
 import { test, expect } from './fixtures.js'
-import { mockGemini, mockMarketData } from './helpers.js'
+import { mockGemini, mockMarketData, rowsForUrl } from './helpers.js'
 
 const SUPABASE_LISTINGS = 'https://edcqvmgqskeoegpqxlzy.supabase.co/rest/v1/listings*'
 const MY_DEVICE = 'status-test-device'
 
 const LISTING = {
   id: 'cccccccc-dddd-eeee-ffff-000000000000',
+  listing_type: 'seller',
   shop_name: '상태 테스트 카페',
   category_main: '카페·베이커리', category_sub: '카페·커피전문점', // 업종 재질문 비대상
   address: '서울 마포구 서교동 5-5',
@@ -37,18 +38,18 @@ const LISTING = {
  * 상태 반영형 mock — PATCH가 오면 status를 기억했다가 이후 GET에 반영.
  * PostgREST의 status=eq.published 필터도 에뮬레이션 (탐색 조회용).
  */
-function mockStatefulListing(page, initialStatus, onPatch) {
+async function mockStatefulListing(page, initialStatus, onPatch) {
   const state = { status: initialStatus, lastPatchUrl: null, lastPatchBody: null }
-  page.route(SUPABASE_LISTINGS, async route => {
+  await page.route(SUPABASE_LISTINGS, async route => {
     const req = route.request()
     if (req.method() === 'PATCH') {
       state.lastPatchUrl = req.url()
       state.lastPatchBody = JSON.parse(req.postData())
       if (state.lastPatchBody.status) state.status = state.lastPatchBody.status
       if (onPatch) onPatch(req)
-      await route.fulfill({ status: 204, body: '' })
+      await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ id: LISTING.id, status: state.status, updated_at: state.lastPatchBody.updated_at }) })
     } else {
-      const row = { ...LISTING, status: state.status }
+      const row = { ...LISTING, status: state.status, updated_at: state.lastPatchBody?.updated_at ?? LISTING.created_at }
       // 탐색의 상태 필터를 에뮬레이션 — 협의중 도입 후 in.(published,negotiating)
       const url = decodeURIComponent(req.url())
       const m = url.match(/status=in\.\(([^)]*)\)/)
@@ -58,7 +59,7 @@ function mockStatefulListing(page, initialStatus, onPatch) {
       await route.fulfill({
         status: 200,
         contentType: 'application/json',
-        body: JSON.stringify(rows),
+        body: JSON.stringify(new URL(req.url()).searchParams.has('id') ? row : rowsForUrl(rows, req.url())),
       })
     }
   })
@@ -73,7 +74,7 @@ test.describe('매물 상태 관리', () => {
   })
 
   test('숨기기: update(status=hidden, 소유권 필터) + 탐색 미노출', async ({ page }) => {
-    const state = mockStatefulListing(page, 'published')
+    const state = await mockStatefulListing(page, 'published')
 
     await page.goto('/a7/seller')
     await expect(page.getByText('상태 테스트 카페')).toBeVisible()
@@ -87,6 +88,7 @@ test.describe('매물 상태 관리', () => {
     expect(state.lastPatchBody.status).toBe('hidden')
     expect(state.lastPatchUrl).toContain(`id=eq.${LISTING.id}`)
     expect(state.lastPatchUrl, '소유권(device_id) 필터 없이 update됨').toContain(`device_id=eq.${MY_DEVICE}`)
+    expect(state.lastPatchUrl, '익명 소유 호환은 계정 소유 행을 변경하면 안 됨').toContain('user_id=is.null')
     // 상태 변경 추적성 — updated_at을 함께 갱신해야 변경 시각이 남는다
     expect(state.lastPatchBody.updated_at, 'status 변경에 updated_at 미갱신').toBeTruthy()
     expect(new Date(state.lastPatchBody.updated_at).toString()).not.toBe('Invalid Date')
@@ -101,7 +103,7 @@ test.describe('매물 상태 관리', () => {
   })
 
   test('hidden 매물: A7 숨김 배지 + 다시 공개 → status=published + 탐색 재등장', async ({ page }) => {
-    const state = mockStatefulListing(page, 'hidden')
+    const state = await mockStatefulListing(page, 'hidden')
 
     await page.goto('/a7/seller')
     await expect(page.getByText('숨김', { exact: true })).toBeVisible()

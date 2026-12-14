@@ -24,7 +24,7 @@ function mocks(page, rows) {
   page.route(MESSAGES, r => r.fulfill({ status: 200, contentType: 'application/json', body: '[]' }))
 }
 const L = (i, deal, over = {}) => ({
-  id: `L${i}`, listing_type: 'landlord', deal_type: deal, status: 'published',
+  id: `00000000-0000-4000-8000-00000000000${i}`, listing_type: 'landlord', deal_type: deal, status: 'published',
   address: `서울 마포구 서교동 3${i}0-1`, deposit: '3000', monthly_rent: '200', sale_price: '80000',
   review_choices: {}, image_urls: [], device_id: DEV, created_at: `2026-07-1${i}T00:00:00Z`, ...over,
 })
@@ -70,7 +70,7 @@ test.describe('헤더 지역 승격', () => {
 
   test('여러 시도 → "서울 외 1곳" 축약', async ({ page }) => {
     await mocks(page, [
-      { ...L(1, 'lease'), address: '서울 마포구 서교동 330-1' },
+      { ...L(1, 'lease'), address: '서울 마포구 서교동 330-1', created_at: '2026-07-20T00:00:00Z' },
       { ...L(2, 'lease'), address: '부산 해운대구 우동 100' },
     ])
     await page.goto('/a7/landlord')

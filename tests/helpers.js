@@ -23,7 +23,7 @@ function geminiBody(text) {
  * 행동 게이트([F])가 계정(세션) 판정으로 통일되어(IDENTITY-MODEL), 문의·찜 흐름 테스트는
  * "로그인한 사용자"를 표현하려면 이 헬퍼로 세션을 시드해야 게이트를 통과한다.
  */
-export function seedSession(page, { id = 'test-user' } = {}) {
+export function seedSession(page, { id = '5e55a000-0000-4000-8000-000000000001' } = {}) {
   const future = Math.floor(Date.now() / 1000) + 3600
   return page.addInitScript(([exp, uid]) => {
     localStorage.setItem('sb-edcqvmgqskeoegpqxlzy-auth-token', JSON.stringify({
@@ -198,4 +198,13 @@ export async function agreeListingTerms(page) {
   try {
     await page.getByTestId('terms-agree-checkbox').check({ timeout: 5000 })
   } catch { /* 미노출 = 재동의 불요 */ }
+}
+
+/**
+ * 기존(레거시) 목록 REST 목 — 공통 API 전환 뒤 앱은 listing_type별로 따로 읽는다.
+ * 실제 서버처럼 `listing_type=eq.*` 필터를 지키고, 거래 유형이 없는 목 행은 양도(seller)로 본다.
+ */
+export function rowsForUrl(rows, url) {
+  const type = new URL(url).searchParams.get('listing_type')?.replace(/^eq\./, '')
+  return rows.map(row => ({ listing_type: 'seller', ...row })).filter(row => !type || row.listing_type === type)
 }

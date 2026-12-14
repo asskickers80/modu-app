@@ -8,13 +8,13 @@ import { test, expect } from './fixtures.js'
 
 const SUPABASE = 'https://edcqvmgqskeoegpqxlzy.supabase.co'
 const ROW = {
-  id: 'bn-1', listing_type: 'landlord', deal_type: 'sale', status: 'published',
+  id: '4987ee4b-2206-4732-881e-dbcafb980f07', listing_type: 'landlord', deal_type: 'sale', status: 'published',
   address: '인천 영종구 햇내로14번길 9 101호', sale_price: '169000', show_map: false,
   ai_draft: { description: '설명문.' }, edited_texts: {}, item_visibility: {},
   image_urls: [], device_id: 'other', created_at: '2026-08-01T00:00:00Z',
 }
 const SELLER_ROW = {
-  id: 'bn-2', listing_type: 'seller', status: 'published', shop_name: '뒤로 카페',
+  id: 'd63501b6-a0f4-4ad4-8f1d-15ea84d2abdc', listing_type: 'seller', status: 'published', shop_name: '뒤로 카페',
   address: '서울 마포구 서교동 1', transfer_fee: '3000', transfer_type: 'full',
   ai_draft: { description: '설명문.' }, edited_texts: {}, item_visibility: {},
   review_choices: {}, image_urls: [], device_id: 'other', created_at: '2026-08-01T00:00:00Z',
@@ -83,7 +83,7 @@ test('소스 회귀: 상세 화면은 navigate(-1) 직접 호출 대신 안전 b
 // ── 대화 스냅샷 제목 — 비공개 상호·브랜드 노출 봉인 (dmStart) ──
 test('문의 시작: 비공개 프랜차이즈 매물의 대화 스냅샷에 상호·브랜드 미포함', async ({ page }) => {
   const HIDDEN = {
-    id: 'dm-h1', listing_type: 'seller', status: 'published',
+    id: '434fa080-4ff0-4d14-8d11-2fde5c17e336', listing_type: 'seller', status: 'published',
     shop_name: '왓더버거 원주일산점', shop_name_public: false,
     is_franchise: true, franchise_brand_name: '왓더버거',
     address: '강원 원주시 무실동 1', floor: '1', category_sub: '피자·버거·샌드위치',
@@ -98,7 +98,7 @@ test('문의 시작: 비공개 프랜차이즈 매물의 대화 스냅샷에 상
     const future = Math.floor(Date.now() / 1000) + 3600
     localStorage.setItem('sb-edcqvmgqskeoegpqxlzy-auth-token', JSON.stringify({
       access_token: 't', refresh_token: 'r', token_type: 'bearer', expires_in: 3600, expires_at: future,
-      user: { id: 'buyer-1', aud: 'authenticated', role: 'authenticated', email: 'b@modu.internal', app_metadata: {}, user_metadata: {} },
+      user: { id: '5e55a000-0000-4000-8000-000000000003', aud: 'authenticated', role: 'authenticated', email: 'b@modu.internal', app_metadata: {}, user_metadata: {} },
     }))
   })
   await page.route(`${SUPABASE}/rest/v1/listings*`, r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(HIDDEN) }))

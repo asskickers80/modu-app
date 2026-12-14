@@ -15,7 +15,7 @@ const back = (n) => addDays(TODAY, -n)
 const entriesOf = (n) => Array.from({ length: n }, (_, i) => ({ sale_date: back(i), revenue: i < 30 ? 82000 : 100000 }))
 
 const vendor = (over = {}) => ({
-  id: 'v1', device_id: 'vendor-dev', listing_type: 'business', status: 'published', biz_category: 'marketing',
+  id: '3c0de000-0000-4000-8000-000000000001', device_id: 'vendor-dev', listing_type: 'business', status: 'published', biz_category: 'marketing',
   shop_name: '서교 홍보', address: '서울 마포구 서교동 1', image_urls: [], biz_tags: [], ...over,
 })
 
@@ -39,7 +39,7 @@ async function setupOperating(page, { vendors }) {
   await page.route(`${SUPABASE}/rest/v1/daily_sales*`, r =>
     r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(entriesOf(56)) }))
   await page.route(`${SUPABASE}/rest/v1/listings*`, r => r.request().method() === 'GET'
-    ? r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(r.request().url().includes('biz_category=eq.marketing') ? vendors : []) })
+    ? r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(decodeURIComponent(r.request().url()).includes('listing_type=eq.business') ? vendors : []) })
     : r.fulfill({ status: 201, contentType: 'application/json', body: '[]' }))
   const ledger = []
   await page.route(`${SUPABASE}/rest/v1/inquiry_ledger*`, r => {
@@ -87,7 +87,7 @@ test('② [전화하기] → 원장 1행 channel=phone·status=sent, 끼어드�
   await expect(call).toHaveAttribute('href', 'tel:02-123-4567')
   await call.click()
   await expect.poll(() => ledger.length).toBe(1)
-  expect(ledger[0]).toMatchObject({ vendor_id: 'v1', channel: 'phone', status: 'sent', source: 'sales_card', signal: 'sales_drop', category: 'marketing', device_id: 'op-dev' })
+  expect(ledger[0]).toMatchObject({ vendor_id: '3c0de000-0000-4000-8000-000000000001', channel: 'phone', status: 'sent', source: 'sales_card', signal: 'sales_drop', category: 'marketing', device_id: 'op-dev' })
   await expect(page).toHaveURL(/\/a7\/operating$/)
   await expect(page.getByTestId('inquiry-attach-sheet')).toHaveCount(0)
   await expect(page.getByTestId('sales-service-sheet')).toBeVisible()
@@ -109,7 +109,7 @@ test('③ [문의하기] 첨부 미리보기 — 지역 해제 → 전송 본문
   expect(messages[0].content).toContain('상황: 최근 한 달 매출이 이전 석 달 평균보다 18% 적어요')
   expect(messages[0].content).not.toContain('매출 구간')
   await expect.poll(() => ledger.length).toBe(1)
-  expect(ledger[0]).toMatchObject({ vendor_id: 'v1', conversation_id: 'c1', channel: 'app', status: 'sent', source: 'sales_card' })
+  expect(ledger[0]).toMatchObject({ vendor_id: '3c0de000-0000-4000-8000-000000000001', conversation_id: 'c1', channel: 'app', status: 'sent', source: 'sales_card' })
   await expect(page).toHaveURL(/\/d4\/chat\/c1$/)
 })
 
@@ -144,7 +144,7 @@ async function setupInbox(page) {
       return r.fulfill({ status: 204, body: '' })
     }
     return r.fulfill({ status: 200, contentType: 'application/json',
-      body: JSON.stringify([{ id: 'l_b', conversation_id: 'c_b', vendor_id: 'v1', source: 'sales_card', status: 'sent', signal: 'sales_drop' }]) })
+      body: JSON.stringify([{ id: 'l_b', conversation_id: 'c_b', vendor_id: '3c0de000-0000-4000-8000-000000000001', source: 'sales_card', status: 'sent', signal: 'sales_drop' }]) })
   })
   await page.addInitScript(() => localStorage.setItem('modu_device_id', 'vendor-dev'))
   await page.goto('/d4/business/inbox')

@@ -13,7 +13,7 @@ const MY_DEVICE = 'close-flow-dev'
 const DAY = 864e5
 
 const LISTING = {
-  id: 'cf-1', device_id: MY_DEVICE, status: 'published',
+  id: '11de09f6-b8cd-45cc-a042-313c5c875cec', device_id: MY_DEVICE, status: 'published',
   shop_name: '마감 카페', shop_name_public: true,
   address: '서울 마포구 서교동 1-1', deposit: '3000', monthly_rent: '200',
   transfer_fee: '3000', transfer_type: 'full', area: '33',
@@ -59,8 +59,9 @@ async function setup(page, { listing = LISTING, category = 'seller', premium = [
   await page.route(`${SUPABASE}/listings*`, async route => {
     const req = route.request()
     if (req.method() === 'PATCH') {
-      patches.push(JSON.parse(req.postData() ?? '{}'))
-      return route.fulfill({ status: 200, contentType: 'application/json', body: '[]' })
+      const body = JSON.parse(req.postData() ?? '{}')
+      patches.push(body)
+      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ id: listing.id, status: body.status ?? listing.status, updated_at: body.updated_at }) })
     }
     // E2(.single)는 객체, A7 홈(목록)은 배열 — Accept 헤더로 구분
     const single = (req.headers()['accept'] ?? '').includes('vnd.pgrst.object')
@@ -102,7 +103,7 @@ const readRaw = (page) => page.evaluate(() => JSON.parse(localStorage.getItem('m
 
 test('팔렸어요 → sold 전환 + 설문 저장 + 프리미엄 30일 + 다음 계획', async ({ page }) => {
   const { patches, surveyPosts, surveyPatches, premiumPosts } = await setup(page)
-  await page.goto('/e2/cf-1')
+  await page.goto('/e2/11de09f6-b8cd-45cc-a042-313c5c875cec')
   await page.getByTestId('owner-delete').click()
   await expect(page.getByText('매물을 내리시는군요.')).toBeVisible()
 
@@ -110,7 +111,7 @@ test('팔렸어요 → sold 전환 + 설문 저장 + 프리미엄 30일 + 다음
   await expect(page.getByText('축하드려요 🎉')).toBeVisible()
   expect(patches[0].status).toBe('sold')
   expect(surveyPosts[0].close_reason).toBe('sold')
-  expect(surveyPosts[0].listing_id).toBe('cf-1')
+  expect(surveyPosts[0].listing_id).toBe('11de09f6-b8cd-45cc-a042-313c5c875cec')
   // 1단계에는 보상 언급 없음 — 2단계에서만
   await expect(page.getByText('두 가지만 알려주시면 프리미엄 1개월을 드릴게요.')).toBeVisible()
 
@@ -139,7 +140,7 @@ test('팔렸어요 → sold 전환 + 설문 저장 + 프리미엄 30일 + 다음
 test('기존 프리미엄 유효분이 있으면 만료일에 +30일 연장', async ({ page }) => {
   const currentExpiry = new Date(Date.now() + 10 * DAY)
   const { premiumPosts } = await setup(page, { premium: [{ expires_at: currentExpiry.toISOString() }] })
-  await page.goto('/e2/cf-1')
+  await page.goto('/e2/11de09f6-b8cd-45cc-a042-313c5c875cec')
   await page.getByTestId('owner-delete').click()
   await page.getByTestId('close-reason-sold').click()
   await page.getByTestId('price-band-same').click()
@@ -153,7 +154,7 @@ test('기존 프리미엄 유효분이 있으면 만료일에 +30일 연장', as
 
 test('잠깐 쉴게요 → hidden + 재등록 알림·동향 토글이 roleData.seller에 저장', async ({ page }) => {
   const { patches, surveyPosts } = await setup(page)
-  await page.goto('/e2/cf-1')
+  await page.goto('/e2/11de09f6-b8cd-45cc-a042-313c5c875cec')
   await page.getByTestId('owner-delete').click()
   await page.getByTestId('close-reason-rest').click()
 
@@ -175,7 +176,7 @@ test('잠깐 쉴게요 → hidden + 재등록 알림·동향 토글이 roleData.
 
 test('계속 운영 → deleted + 사유 기록, 건너뛰면 알림 설정은 남지 않는다', async ({ page }) => {
   const { patches, surveyPosts } = await setup(page)
-  await page.goto('/e2/cf-1')
+  await page.goto('/e2/11de09f6-b8cd-45cc-a042-313c5c875cec')
   await page.getByTestId('owner-delete').click()
   await page.getByTestId('close-reason-keep').click()
 
@@ -195,7 +196,7 @@ test('계속 운영 → deleted + 사유 기록, 건너뛰면 알림 설정은 �
 
 test('그냥 삭제할게요 → 질문 없이 기존 확인 다이얼로그 → deleted, 설문 없음', async ({ page }) => {
   const { patches, surveyPosts } = await setup(page)
-  await page.goto('/e2/cf-1')
+  await page.goto('/e2/11de09f6-b8cd-45cc-a042-313c5c875cec')
   await page.getByTestId('owner-delete').click()
   await page.getByTestId('close-plain-delete').click()
 
@@ -209,7 +210,7 @@ test('그냥 삭제할게요 → 질문 없이 기존 확인 다이얼로그 →
 
 test('설문·계획 전부 건너뛰기 → 1단계 사유만 남고 프리미엄·알림 없음', async ({ page }) => {
   const { surveyPosts, surveyPatches, premiumPosts } = await setup(page)
-  await page.goto('/e2/cf-1')
+  await page.goto('/e2/11de09f6-b8cd-45cc-a042-313c5c875cec')
   await page.getByTestId('owner-delete').click()
   await page.getByTestId('close-reason-sold').click()
   await page.getByTestId('sold-survey-skip').click()
@@ -225,7 +226,7 @@ test('설문·계획 전부 건너뛰기 → 1단계 사유만 남고 프리미�
 
 test('팔렸어요 → 다른 점포 운영 중 → 사장님 프로필 생성 + roleData.operating.lease_end_date', async ({ page }) => {
   await setup(page)
-  await page.goto('/e2/cf-1')
+  await page.goto('/e2/11de09f6-b8cd-45cc-a042-313c5c875cec')
   await page.getByTestId('owner-delete').click()
   await page.getByTestId('close-reason-sold').click()
   await page.getByTestId('sold-survey-skip').click()
@@ -245,7 +246,7 @@ test('팔렸어요 → 다른 점포 운영 중 → 사장님 프로필 생성 +
 
 test('팔렸어요 → 다른 매물 찾기 → 창업 프로필 생성 + 희망 조건 저장', async ({ page }) => {
   await setup(page)
-  await page.goto('/e2/cf-1')
+  await page.goto('/e2/11de09f6-b8cd-45cc-a042-313c5c875cec')
   await page.getByTestId('owner-delete').click()
   await page.getByTestId('close-reason-sold').click()
   await page.getByTestId('sold-survey-skip').click()
@@ -268,7 +269,7 @@ test('팔렸어요 → 다른 매물 찾기 → 창업 프로필 생성 + 희망
 
 // ── 소유주(임대인) 어휘 ─────────────────────────────────────
 const L_LISTING = {
-  id: 'cfl-1', device_id: MY_DEVICE, status: 'published', deal_type: 'lease',
+  id: 'cf2b00c7-3e57-4e17-a64b-293d3f9fce60', device_id: MY_DEVICE, status: 'published', deal_type: 'lease',
   building_name: '마감 상가', address: '서울 마포구 서교동 2-2',
   deposit: '5000', monthly_rent: '300', area: '50',
   image_urls: [], recommended_biz: [], created_at: '2026-07-19T00:00:00Z',
@@ -276,7 +277,7 @@ const L_LISTING = {
 
 test('소유주(임대): "상가를 내리시는군요" + 임차인 구했어요 + 계속 보유 + 시세 어휘', async ({ page }) => {
   const { patches, surveyPosts } = await setup(page, { listing: L_LISTING, category: 'landlord' })
-  await page.goto('/e2l/cfl-1')
+  await page.goto('/e2l/cf2b00c7-3e57-4e17-a64b-293d3f9fce60')
   await page.getByTestId('owner-delete').click()
 
   await expect(page.getByText('상가를 내리시는군요.')).toBeVisible()
@@ -291,7 +292,7 @@ test('소유주(임대): "상가를 내리시는군요" + 임차인 구했어요
 
 test('소유주(매각): "팔렸어요" + 최종 매매가 어휘', async ({ page }) => {
   await setup(page, { listing: { ...L_LISTING, deal_type: 'sale' }, category: 'landlord' })
-  await page.goto('/e2l/cfl-1')
+  await page.goto('/e2l/cf2b00c7-3e57-4e17-a64b-293d3f9fce60')
   await page.getByTestId('owner-delete').click()
 
   await expect(page.getByTestId('close-reason-sold')).toContainText('팔렸어요')

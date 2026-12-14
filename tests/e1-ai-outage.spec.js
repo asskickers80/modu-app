@@ -6,7 +6,8 @@
  * 3. E1/5 상호명 없음 → 빈 매물 방지 가드 유지 (7/1 빈 행 사고 회귀 방지)
  */
 import { test, expect } from './fixtures.js'
-import { mockMarketData, passPublishGate, agreeListingTerms } from './helpers.js'
+import { installListingCutoverMock } from './listing-cutover-fixture.js'
+import { mockMarketData, passPublishGate, agreeListingTerms, seedSession } from './helpers.js'
 
 const DRAFT_KEY = 'modu_e1_draft'
 const SUPABASE_LISTINGS = 'https://edcqvmgqskeoegpqxlzy.supabase.co/rest/v1/listings*'
@@ -45,17 +46,8 @@ test.describe('AI 장애 시 완주 경로', () => {
   })
 
   test('E1/5 aiDraft 없음 + 상호·주소 있음: 차단 없이 제출 완료, ai_draft null 저장', async ({ page }) => {
-    const captured = { body: null }
-    await page.route(SUPABASE_LISTINGS, async route => {
-      const req = route.request()
-      if (req.method() === 'POST') {
-        captured.body = JSON.parse(req.postData())
-        await route.fulfill({ status: 201, contentType: 'application/json', body: JSON.stringify([{ id: 'new-1' }]) })
-      } else {
-        await route.fulfill({ status: 200, contentType: 'application/json', body: '[]' })
-      }
-    })
-
+    await seedSession(page, { id: '6e7f8091-a2b3-4c4d-8e5f-a6b7c8d9e0f1' })
+    const mock = await installListingCutoverMock(page, { actorId: '6e7f8091-a2b3-4c4d-8e5f-a6b7c8d9e0f1' })
     await injectDraft(page, DRAFT_NO_AI)
     await page.goto('/e1/4')
 
@@ -68,9 +60,10 @@ test.describe('AI 장애 시 완주 경로', () => {
     await passPublishGate(page)
     await expect(page.getByText('매물이 공개됐어요!')).toBeVisible()
 
-    expect(captured.body.shop_name).toBe('무초안 카페')
-    expect(captured.body.ai_draft).toBeNull()
-    expect(captured.body.status).toBe('published')
+    expect(mock.writes).toHaveLength(1)
+    expect(mock.writes[0].payload.shop_name).toBe('무초안 카페')
+    expect(mock.writes[0].payload.ai_draft).toBeNull()
+    expect(mock.writes[0].publication).toBe('published')
   })
 
   test('E1/5 상호명 없음: 빈 매물 방지 가드 유지', async ({ page }) => {

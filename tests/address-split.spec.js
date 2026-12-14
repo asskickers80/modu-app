@@ -6,13 +6,14 @@
  * 3. 옛 매물(address_detail null) → 기존 폴백: 통주소 + 상세 빈칸
  */
 import { test, expect } from './fixtures.js'
-import { mockGemini, mockMarketData, seedInteriorPhotos, passPublishGate, agreeListingTerms } from './helpers.js'
+import { mockGemini, mockMarketData, seedInteriorPhotos, passPublishGate, agreeListingTerms, seedSession } from './helpers.js'
+import { installListingCutoverMock, TEST_ACTOR } from './listing-cutover-fixture.js'
 
 const SUPABASE_LISTINGS = 'https://edcqvmgqskeoegpqxlzy.supabase.co/rest/v1/listings*'
 const MY_DEVICE = 'address-split-device'
 
 const EDIT_ROW = {
-  id: 'bbbbbbbb-cccc-dddd-eeee-000000000002',
+  id: 'bbbbbbbb-cccc-dddd-eeee-000000000002', listing_type: 'seller',
   shop_name: '주소 분리 카페',
   address: '서울 마포구 서교동 400-1 2층 201호',
   address_detail: '2층 201호',
@@ -42,15 +43,10 @@ test.describe('주소·상세주소 분리 저장·복원', () => {
   })
 
   test('신규 저장: 상세주소 → address_detail 분리 + address 합본 유지', async ({ page }) => {
-    let savedBody = null
-    await page.route(SUPABASE_LISTINGS, async route => {
-      if (route.request().method() === 'POST') {
-        savedBody = JSON.parse(route.request().postData())
-        await route.fulfill({ status: 201, contentType: 'application/json', body: JSON.stringify([{ id: 'new-id' }]) })
-      } else {
-        await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify([]) })
-      }
-    })
+    await seedSession(page, { id: TEST_ACTOR })
+    const mock = await installListingCutoverMock(page, { actorId: TEST_ACTOR })
+    await mockGemini(page) // 공통 API 목이 외부 요청을 가로채므로 뒤에 다시 등록(LIFO)
+    await mockMarketData(page)
 
     // E1/1: 예시 채움(기본주소 '서울 마포구 서교동 332-4') + 상세주소 직접 입력
     await page.goto('/e1/1')
@@ -68,8 +64,8 @@ test.describe('주소·상세주소 분리 저장·복원', () => {
     await expect(page.getByText('매물이 공개됐어요!')).toBeVisible()
 
     // 저장 payload 단언: 상세 분리 + 합본 유지
-    expect(savedBody, 'listings insert가 호출되지 않음').not.toBeNull()
-    const row = Array.isArray(savedBody) ? savedBody[0] : savedBody
+    expect(mock.writes, '공통 API create가 1회 호출되지 않음').toHaveLength(1)
+    const row = mock.writes[0].payload
     expect(row.address_detail).toBe('2층 201호')
     expect(row.address).toBe('서울 마포구 서교동 332-4 2층 201호')
   })

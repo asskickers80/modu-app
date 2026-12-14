@@ -11,7 +11,8 @@
  * 각 막 종료마다 콘솔 에러(console.error + pageerror) 0건 단언.
  */
 import { test, expect } from './fixtures.js'
-import { mockGemini, mockMarketData, mockDailyContents, mockMarketNews, seedSession } from './helpers.js'
+import { mockGemini, mockMarketData, mockDailyContents, mockMarketNews, seedSession, rowsForUrl } from './helpers.js'
+import { installListingCutoverMock } from './listing-cutover-fixture.js'
 
 const SUPABASE_LISTINGS = 'https://edcqvmgqskeoegpqxlzy.supabase.co/rest/v1/listings*'
 const SUPABASE_CONVERSATIONS = 'https://edcqvmgqskeoegpqxlzy.supabase.co/rest/v1/conversations*'
@@ -25,8 +26,10 @@ const NICKNAME = '데모 김모두'
 
 // 완성도 85점(주소20+상호10+면적5+보증·월세15+권리금10+방식5+사진12+증빙8)
 // → "충실한 매물" + "검수 완료" 뱃지 대상
+const DEMO_UID = '7f8091a2-b3c4-4d5e-8f60-b7c8d9e0f1a2'
 const DEMO_LISTING = {
   id: 'de300000-1111-2222-3333-444444444444',
+  listing_type: 'seller',
   shop_name: '데모 신뢰 카페',
   address: '서울 마포구 서교동 7-7 1층',
   floor: '1',
@@ -50,6 +53,7 @@ const DEMO_LISTING = {
 const MY_LISTING = {
   ...DEMO_LISTING,
   id: 'de300000-aaaa-bbbb-cccc-dddddddddddd',
+  listing_type: 'seller',
   shop_name: '데모 내 분식집',
   address: '서울 마포구 연남동 12-3 1층',
   ai_draft: { description: '내 매물 저장 설명문입니다.', facility: null, salesAnalysis: null },
@@ -77,8 +81,8 @@ function mockListings(page) {
     const json = (body) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body) })
     if (url.includes(`id=eq.${DEMO_LISTING.id}`)) return json(DEMO_LISTING)
     if (url.includes(`id=eq.${MY_LISTING.id}`)) return json(MY_LISTING)
-    if (url.includes(`device_id=eq.${MY_DEVICE}`)) return json([MY_LISTING])
-    return json([DEMO_LISTING]) // 피드·탐색 목록
+    if (url.includes(`device_id=eq.${MY_DEVICE}`) || url.includes(`device_id.eq.${MY_DEVICE}`)) return json(rowsForUrl([MY_LISTING], url))
+    return json(rowsForUrl([DEMO_LISTING], url)) // 피드·탐색 목록
   })
 }
 
@@ -148,6 +152,7 @@ test.describe('투자자 데모 동선', () => {
     page.on('pageerror', err => consoleErrors.push(String(err)))
     const flushConsole = (act) => expect(consoleErrors.splice(0), `${act} 콘솔 에러`).toEqual([])
 
+    await installListingCutoverMock(page, { actorId: DEMO_UID }) // 가장 먼저 — 이후 등록한 라우트가 우선한다
     await mockGemini(page)
     await mockMarketData(page)
     await mockListings(page)
@@ -162,10 +167,10 @@ test.describe('투자자 데모 동선', () => {
     await page.addInitScript(id => localStorage.setItem('modu_device_id', id), MY_DEVICE)
     // 데모 사용자는 가입을 마친 로그인 사용자 — 행동 게이트(문의)가 세션 판정으로 통일(IDENTITY-MODEL)돼
     // 네이버 더미 통과 경로엔 실세션이 없으므로 세션을 시드해 3막 문의가 게이트에 막히지 않게 한다.
-    await seedSession(page)
+    await seedSession(page, { id: DEMO_UID })
     // 역할 추가 완료 시 syncRolesToServer가 getUser 검증(auth/v1/user)을 호출 — 실서버 403 차단
     await page.route('https://edcqvmgqskeoegpqxlzy.supabase.co/auth/v1/user*', r =>
-      r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ id: 'demo-user', aud: 'authenticated', user_metadata: {} }) }))
+      r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ id: DEMO_UID, aud: 'authenticated', user_metadata: {} }) }))
     await page.route('https://edcqvmgqskeoegpqxlzy.supabase.co/rest/v1/profiles*', r => r.request().method() === 'GET'
       ? r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ profile_data: {} }) })
       : r.fulfill({ status: 204, body: '' }))

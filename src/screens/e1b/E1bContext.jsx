@@ -1,4 +1,4 @@
-import { createContext, useContext, useState } from 'react'
+import { createContext, useContext, useRef, useState } from 'react'
 import { Outlet } from 'react-router-dom'
 
 const E1bCtx = createContext(null)
@@ -52,8 +52,12 @@ export function E1bProvider() {
   const update = patch =>
     setData(prev => ({ ...prev, ...(typeof patch === 'function' ? patch(prev) : patch) }))
 
+  // 같은 등록의 ID와 제출 snapshot은 폼이 살아 있는 동안 유지한다 — 재시도가 같은 명령으로 가고 새 행을 만들지 않는다.
+  const [creationId] = useState(() => crypto.randomUUID())
+  const submissionRef = useRef(null)
+
   return (
-    <E1bCtx.Provider value={{ data, update }}>
+    <E1bCtx.Provider value={{ data, update, creationId, submissionRef }}>
       <Outlet />
     </E1bCtx.Provider>
   )

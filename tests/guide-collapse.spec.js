@@ -12,7 +12,7 @@ const SUPABASE = 'https://edcqvmgqskeoegpqxlzy.supabase.co/rest/v1'
 const ME = 'guide-collapse-dev'
 
 const SELLER_DONE = {
-  id: 's1', device_id: ME, status: 'published',
+  id: '5a1e0000-0000-4000-8000-000000000001', listing_type: 'seller', device_id: ME, status: 'published',
   shop_name: '접기 테스트', shop_name_public: true,
   address: '서울 마포구 서교동 332-4', transfer_fee: '3000', transfer_type: 'full',
   area: '33', biz_type: '카페·커피전문점',
@@ -24,7 +24,7 @@ const SELLER_DONE = {
 }
 
 const LANDLORD_DONE = {
-  id: 'L1', listing_type: 'landlord', deal_type: 'lease', status: 'published',
+  id: '1a1d0000-0000-4000-8000-000000000001', listing_type: 'landlord', deal_type: 'lease', status: 'published',
   device_id: ME, address: '서울 서초구 서초동 100-1', shop_name: null,
   image_urls: ['https://x.test/p.jpg'], review_choices: { description: 'keep' },
   ai_draft: {}, edited_texts: {}, item_visibility: {}, created_at: '2026-07-11T00:00:00Z',

@@ -14,7 +14,8 @@ import { useProfileRouteSync } from '../hooks/useProfileRouteSync'
 import { ModuMark } from '../components/ModuMark'
 import { getProfile } from '../lib/userProfile'
 import { generateStartupInsight, generateStartupDiagnosis } from '../lib/gemini'
-import { supabase } from '../lib/supabase'
+import { publicListingQuery, isManagedListing } from '../lib/listingClient.js'
+import { copyListingSource } from '../lib/listingSource.js'
 import { calcScore, listingToScoreInput } from '../lib/completeness'
 import { manwon  } from '../lib/format'
 import TrustBadges from '../components/TrustBadges'
@@ -319,24 +320,24 @@ export default function A7StartupFeed() {
   const loadTransfer = () => {
     setTransferLoading(true)
     setTransferError(false)
-    supabase
-      .from('listings_visible') // DB 마스킹 뷰 (quiet 매물은 조건만, 2026-09-12 파트 B3)
-      .select('*')
-      .eq('status', 'published')
-      .then(({ data, error }) => {
-        if (error) {
-          // 오류는 '매물 없음'이 아니다 — 별도 안내로 구분
-          console.error('[StartupFeed] 매물 조회 오류:', error.message)
-          setTransferError(true)
-        } else {
-          const scored = (data ?? []).map(l => ({ ...l, _score: calcScore(listingToScoreInput(l)) }))
+    // 공통 매물 API(관리형, 거친 공개 항목) + 기존 자료(마스킹 뷰). 오류는 '매물 없음'이 아니다.
+    publicListingQuery({ listingType: 'seller' }).then(({ data, error }) => {
+      if (error) {
+        console.error('[StartupFeed] 매물 조회 오류:', error.code ?? error.message)
+        setTransferError(true)
+      } else {
+        const published = (data ?? []).filter(l => l.status === 'published')
+        // 관리형 공개 행은 완성도 재료가 없어 점수·정렬을 만들지 않는다
+        const scored = published.map(l => copyListingSource({ ...l, _score: isManagedListing(l) ? null : calcScore(listingToScoreInput(l)) }, l))
+        if (!scored.some(isManagedListing)) {
           scored.sort((a, b) =>
             (b._score - a._score) ||
             (new Date(b.created_at ?? 0) - new Date(a.created_at ?? 0)))
-          setTransferListings(scored.slice(0, FEED_LIMIT))
         }
-        setTransferLoading(false)
-      })
+        setTransferListings(scored.slice(0, FEED_LIMIT))
+      }
+      setTransferLoading(false)
+    })
   }
 
   useEffect(() => { loadTransfer() }, [])

@@ -1,6 +1,8 @@
 import { createContext, useContext, useState, useEffect, useRef } from 'react'
-import { Outlet, useSearchParams, useNavigate, useLocation } from 'react-router-dom'
+import { Link, Outlet, useSearchParams, useNavigate, useLocation } from 'react-router-dom'
 import { loadListingForEdit } from '../../lib/listings'
+import { useAuth } from '../../contexts/AuthContext'
+import { isOwnerOf } from '../../lib/ownership'
 import { listingToContext } from '../../lib/completeness'
 import { saveListingDraft } from '../../lib/listingDraft'
 import { draftPayload } from './draftPayload'
@@ -86,6 +88,25 @@ export function clearE1Draft() {
 export function E1Provider() {
   const [searchParams] = useSearchParams()
   const navigate = useNavigate()
+  const navigateRef = useRef(navigate)
+  navigateRef.current = navigate
+  // 단계 컴포넌트가 바뀌어도 같은 등록의 ID와 제출 snapshot을 유지한다.
+  const creationIdRef = useRef(null)
+  const submissionRef = useRef(null)
+  const newSubmissionActorRef = useRef(null)
+  const dirtyRef = useRef(false)
+  const originalListingRef = useRef(null)
+  const editingActorIdRef = useRef(null)
+  const loadGeneration = useRef(0)
+  const lastActor = useRef(undefined)
+  const auth = useAuth()
+  const authPending = Boolean(auth) && auth.user === undefined
+  const actorId = auth?.user?.id ?? null
+  const currentActor = useRef(authPending ? undefined : actorId)
+  currentActor.current = authPending ? undefined : actorId
+  const [loadFailure, setLoadFailure] = useState('')
+  const [loadAttempt, setLoadAttempt] = useState(0)
+  const resetSubmission = () => { creationIdRef.current = null; submissionRef.current = null; newSubmissionActorRef.current = null }
   const editId = searchParams.get('edit')
   // 읽기 전용 미리보기(사장님 서비스 카드 '양도 상담' → /e1/1?preview=1): 빈 값으로 열고 draft 저장·복원 없음
   const preview = searchParams.get('preview') === '1'
@@ -99,26 +120,95 @@ export function E1Provider() {
   // 기존 소개글을 덮어썼다.
   const [editLoading, setEditLoading] = useState(!!editId)
 
-  // 수정 모드 진입: 이전 신규등록 draft 폐기 → DB에서 기존 매물 로드
+
+  // Preserve the original row object: managed ownership is held in a WeakMap.
+  // A changed actor or edit ID invalidates every outstanding load.
   useEffect(() => {
-    if (!editId) return
-    editSessionRef.current = true
-    setEditLoading(true)
-    clearE1Draft()
-    // 조회+소유권 검증은 공용 loadListingForEdit(user_id 우선)로 통일 — E1p와 복제 없음
-    loadListingForEdit(editId).then(({ ok, row }) => {
-      if (!ok) {
-        // 조회 실패 또는 남의 매물(예시 포함) — 수정 개방 금지, 매물 상세로 돌려보낸다.
-        editSessionRef.current = false
+    if (authPending) return
+    let cancelled = false
+    const generation = ++loadGeneration.current
+    const current = () => !cancelled && generation === loadGeneration.current && currentActor.current === actorId
+    const previousActor = lastActor.current
+    lastActor.current = actorId
+    if (!editId && creationIdRef.current && previousActor && previousActor !== actorId && !newSubmissionActorRef.current) {
+      // A response may have timed out after creating this UUID. Keep its actor
+      // and exact submission snapshot until the original account confirms it.
+      newSubmissionActorRef.current = { id: creationIdRef.current, actorId: previousActor }
+    }
+    if (!editId && newSubmissionActorRef.current?.id === creationIdRef.current && newSubmissionActorRef.current.actorId !== actorId) {
+      setEditLoading(false)
+      setLoadFailure('이 등록의 저장 결과를 원래 계정에서 확인해야 해요. 입력 내용은 유지돼요. 원래 계정으로 돌아온 뒤 다시 시도해 주세요.')
+      return () => { cancelled = true }
+    }
+    if (previousActor !== undefined && previousActor !== actorId) {
+      originalListingRef.current = null
+      editingActorIdRef.current = null
+      if (editId) {
+        resetSubmission()
+        dirtyRef.current = false
+        setData(INITIAL_DATA)
         setEditError(true)
         setEditLoading(false)
-        navigate(`/e2/${editId}`, { replace: true })
-        return
+        setLoadFailure('계정이 변경됐어요. 대시보드에서 다시 확인해 주세요.')
+        return () => { cancelled = true }
       }
-      setData({ ...INITIAL_DATA, ...listingToContext(row), editingListingId: row.id })
+    }
+    if (!editId) {
+      if (editSessionRef.current) setData(INITIAL_DATA)
+      editSessionRef.current = false
+      originalListingRef.current = null
+      editingActorIdRef.current = null
       setEditLoading(false)
-    })
-  }, [editId])
+      setLoadFailure('')
+      return () => { cancelled = true }
+    }
+    editSessionRef.current = true
+    setEditLoading(true)
+    setLoadFailure('')
+    clearE1Draft()
+    if (originalListingRef.current && originalListingRef.current.id !== editId) {
+      originalListingRef.current = null
+      editingActorIdRef.current = null
+      setData(INITIAL_DATA)
+      resetSubmission()
+      dirtyRef.current = false
+    }
+    ;(async () => {
+      try {
+        const result = await loadListingForEdit(editId)
+        if (!current()) return
+        const row = result?.row
+        if (!result?.ok || !row?.id || String(row.id).toLowerCase() !== String(editId).toLowerCase() || (row.listing_type && row.listing_type !== 'seller') || !isOwnerOf(row, actorId)) {
+          setEditError(true)
+          originalListingRef.current = null
+          editingActorIdRef.current = null
+          setEditLoading(false)
+          navigateRef.current('/e2/' + encodeURIComponent(editId), { replace: true })
+          return
+        }
+        originalListingRef.current = row
+        editingActorIdRef.current = actorId
+        setEditError(false)
+        dirtyRef.current = false
+        setData({ ...INITIAL_DATA, ...listingToContext(row), editingListingId: row.id, originalListing: row })
+        setEditLoading(false)
+      } catch (error) {
+        if (!current()) return
+        if ([401, 403, 404].includes(error?.status) || ['AUTH_REQUIRED', 'UNAUTHENTICATED', 'FORBIDDEN', 'ACCESS_REVOKED', 'OWNERSHIP_NOT_APPROVED', 'NOT_FOUND', 'ACCOUNT_CHANGED'].includes(error?.code)) {
+          originalListingRef.current = null
+          editingActorIdRef.current = null
+          setEditLoading(false)
+          navigateRef.current('/e2/' + encodeURIComponent(editId), { replace: true })
+          return
+        }
+        setEditError(true)
+        setLoadFailure('매물 정보를 불러오지 못했어요. 잠시 후 다시 확인해 주세요.')
+        setEditLoading(false)
+      }
+    })()
+    return () => { cancelled = true }
+  }, [editId, actorId, authPending, loadAttempt])
+
 
   useEffect(() => {
     if (editSessionRef.current || preview) return // 수정 모드·미리보기는 draft 미사용
@@ -142,7 +232,6 @@ export function E1Provider() {
   }, [location.pathname]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // 미저장 변경 추적 (edit-unsaved-warn, B안) — 수정 세션에서 값이 바뀌면 dirty.
-  const dirtyRef = useRef(false)
   const update = patch => {
     if (editSessionRef.current) dirtyRef.current = true
     setData(prev => ({ ...prev, ...patch }))
@@ -165,8 +254,12 @@ export function E1Provider() {
   }, [])
 
   return (
-    <E1Ctx.Provider value={{ data, update, editError, editLoading, confirmLeaveIfDirty, clearDirty }}>
-      <Outlet />
+    <E1Ctx.Provider value={{ data, update, editError, editLoading, confirmLeaveIfDirty, clearDirty, creationIdRef, submissionRef, resetSubmission, originalListingRef, editingActorIdRef }}>
+      {editId && !loadFailure && (editLoading || String(originalListingRef.current?.id ?? '').toLowerCase() !== String(editId).toLowerCase()) ? <main className="p-8" role="status">수정 정보를 불러오는 중이에요.</main> : loadFailure || (editId && originalListingRef.current && editingActorIdRef.current !== actorId) ? <main className="p-8">
+        <p role="alert">{loadFailure || '계정이 변경됐어요. 대시보드에서 다시 확인해 주세요.'}</p>
+        <button type="button" className="min-h-11 mr-5" onClick={() => setLoadAttempt(value => value + 1)}>다시 시도</button>
+        <Link className="inline-flex min-h-11 items-center" to="/a7/seller">대시보드로 이동</Link>
+      </main> : <Outlet />}
     </E1Ctx.Provider>
   )
 }

@@ -9,9 +9,18 @@
 import { test as base, expect } from '@playwright/test'
 
 const SUPABASE = 'https://edcqvmgqskeoegpqxlzy.supabase.co'
+// 공통 매물 API (고정 Edge 주소). 브라우저 spec은 요청을 명시적으로 mock해야 한다.
+const LISTING_API = `${SUPABASE}/functions/v1/listings-core*`
 
 export const test = base.extend({
-  supabaseWriteGuard: [async ({ page }, use) => {
+  // 'legacy-readiness': 기존 직접 저장 경로를 검사하는 spec — 공개 목록 준비 확인(public.list)만 빈 결과로 통과시키고
+  // 나머지 공통 API 요청은 막는다(기본). false는 모든 공통 API 요청을 막는다. 공통 API 동작을 검사하는 spec은 installListingCutoverMock으로 덮어쓴다(LIFO).
+  listingCutover: ['legacy-readiness', { option: true }],
+  supabaseWriteGuard: [async ({ page, listingCutover }, use) => {
+    await page.route(LISTING_API, route => route.fulfill({
+      status: 503, contentType: 'application/json',
+      body: JSON.stringify({ ok: false, version: 1, error: { code: 'TEST_API_GUARD', message: 'Explicit API mock required' } }),
+    }))
     await page.route(`${SUPABASE}/**`, async route => {
       if (['POST', 'PATCH', 'DELETE'].includes(route.request().method())) {
         console.warn(`[DB-GUARD] ${route.request().method()} blocked: ${route.request().url()}`)
@@ -58,6 +67,18 @@ export const test = base.extend({
       route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ lat: null, lng: null }) }))
     await page.route('**/api/nearby-brokers*', route =>
       route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ disabled: true, items: null }) }))
+    if (listingCutover === 'legacy-readiness') {
+      await page.route(LISTING_API, route => {
+        if (route.request().method() === 'OPTIONS') return route.fallback()
+        const command = route.request().postDataJSON()
+        if (command.operation !== 'public.list') return route.fulfill({
+          status: 503, contentType: 'application/json',
+          body: JSON.stringify({ ok: false, version: 1, error: { code: 'TEST_API_GUARD', message: 'Explicit write mock required' } }),
+        })
+        return route.fulfill({ status: 200, contentType: 'application/json',
+          body: JSON.stringify({ ok: true, version: 1, operation: 'public.list', rows: [], nextCursor: null }) })
+      })
+    }
     await use()
   }, { auto: true }],
 })

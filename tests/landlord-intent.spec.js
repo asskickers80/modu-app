@@ -27,7 +27,7 @@ function mockEmpty(page) {
   page.route(MESSAGES, r => r.fulfill({ status: 200, contentType: 'application/json', body: '[]' }))
 }
 const L = (deal) => ({
-  id: 'L1', listing_type: 'landlord', deal_type: deal, status: 'published',
+  id: '1a0d1000-0000-4000-8000-000000000001', listing_type: 'landlord', deal_type: deal, status: 'published',
   address: '서울 마포구 서교동 331', deposit: '3000', monthly_rent: '200', sale_price: '80000',
   review_choices: {}, image_urls: [], device_id: DEV, created_at: '2026-07-11T00:00:00Z',
 })

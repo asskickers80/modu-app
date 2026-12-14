@@ -29,7 +29,7 @@ function seedSession(page) {
   return page.addInitScript((exp) => {
     localStorage.setItem('sb-edcqvmgqskeoegpqxlzy-auth-token', JSON.stringify({
       access_token: 't', refresh_token: 'r', token_type: 'bearer', expires_in: 3600, expires_at: exp,
-      user: { id: 'startup-user', aud: 'authenticated', role: 'authenticated', email: 's@modu.internal', app_metadata: {}, user_metadata: {} },
+      user: { id: '5e55a000-0000-4000-8000-000000000002', aud: 'authenticated', role: 'authenticated', email: 's@modu.internal', app_metadata: {}, user_metadata: {} },
     }))
   }, future)
 }

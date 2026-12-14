@@ -5,7 +5,8 @@
  * 각 테스트는 A7 대시보드부터 시작 (localStorage에 seller 프로필 심기).
  */
 import { test, expect } from '../fixtures.js'
-import { mockGemini, mockMarketData, setSellerLocalStorage, seedInteriorPhotos, passPublishGate, agreeListingTerms } from '../helpers.js'
+import { mockGemini, mockMarketData, setSellerLocalStorage, seedInteriorPhotos, passPublishGate, agreeListingTerms, seedSession } from '../helpers.js'
+import { installListingCutoverMock, TEST_ACTOR } from '../listing-cutover-fixture.js'
 
 const SUPABASE_LISTINGS = 'https://edcqvmgqskeoegpqxlzy.supabase.co/rest/v1/listings*'
 
@@ -136,14 +137,11 @@ test.describe('양도자 매물 등록 (E1/1~E1/5)', () => {
   })
 
   test('E1/5: 더미 본인인증 통과 → A7 대시보드 복귀', async ({ page }) => {
-    // Supabase listings POST mock — 실 DB에 쓰지 않도록 인터셉트
-    await page.route(SUPABASE_LISTINGS, async route => {
-      if (route.request().method() === 'POST') {
-        await route.fulfill({ status: 201, contentType: 'application/json', body: JSON.stringify([{ id: 'mock-listing-id' }]) })
-      } else {
-        await route.continue()
-      }
-    })
+    // 신규 등록은 로그인 계정의 공통 API create로 저장된다(실 DB 쓰기 없음). 외부 요청 가로채기보다 먼저 설치하고 Gemini·시세 mock을 다시 등록한다.
+    await seedSession(page, { id: TEST_ACTOR })
+    const mock = await installListingCutoverMock(page, { actorId: TEST_ACTOR })
+    await mockGemini(page)
+    await mockMarketData(page)
 
     await page.goto('/e1/1')
     await page.getByRole('button', { name: /예시/ }).click()
@@ -159,5 +157,7 @@ test.describe('양도자 매물 등록 (E1/1~E1/5)', () => {
     // 대시보드 이동 확인
     await page.getByRole('button', { name: '대시보드로 이동' }).click()
     await expect(page).toHaveURL('/a7/seller')
+    expect(mock.writes).toHaveLength(1)
+    expect(mock.writes[0].operation).toBe('create')
   })
 })

@@ -93,14 +93,14 @@ test('④ 매물 상세 상권 섹션 끝에 소상공인365 링크 1줄, 소개
   await mockMarketData(page)
   await seedSession(page)
   const listing = {
-    id: 'gov-l1', device_id: 'other-dev', status: 'published', shop_name: '상권 카페', shop_name_public: true,
+    id: 'd56bff24-7aec-4b9f-a1cd-b238bd405375', device_id: 'other-dev', status: 'published', shop_name: '상권 카페', shop_name_public: true,
     address: '서울 마포구 서교동 332-4 1층', deposit: '3000', monthly_rent: '200', transfer_fee: '2500', transfer_type: 'full',
     area: '33', category_main: '카페·베이커리', ai_draft: { intro: '조용한 골목 카페입니다.' }, review_choices: {}, edited_texts: {},
     image_urls: [], facilities: [], created_at: new Date().toISOString(),
   }
   await page.route(`${SUPABASE}/rest/v1/listings*`, r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(listing) }))
   await page.addInitScript(() => localStorage.setItem('modu_user_profile', JSON.stringify({ category: 'startup' })))
-  await page.goto('/e2/gov-l1')
+  await page.goto('/e2/d56bff24-7aec-4b9f-a1cd-b238bd405375')
   await expect(page.getByText('📊 주변 실거래 참고')).toBeVisible()
   const link = page.getByTestId('gov-text-link')
   await expect(link).toHaveCount(1)

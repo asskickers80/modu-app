@@ -3,8 +3,9 @@ import TitleEditField from '../../components/TitleEditField'
 import { buildSellerTitleDraft } from '../../lib/listingTitle'
 import { useNavigate } from 'react-router-dom'
 import { useE1, clearE1Draft } from './E1Context'
-import { saveListing as persistListing } from '../../lib/listings'
+import { saveListing as persistListing, retireLegacyDraft } from '../../lib/listings'
 import { supabase } from '../../lib/supabase'
+import { useAuth } from '../../contexts/AuthContext'
 import { queueChangeNotifications, countWatchers, fetchOwnerMessageState } from '../../lib/watchlist'
 import { hasPriceDrop, ownerPushAllowed } from '../../lib/watchRules'
 import PriceNotifyPrompt from '../../components/PriceNotifyPrompt'
@@ -207,8 +208,9 @@ function AuthGateModal({ onSave, onConfirm, onCancel, isEdit, initialBizno }) {
 }
 
 export default function E1Step5() {
+  const { user: submittingUser } = useAuth()
   const navigate = useNavigate()
-  const { data, update, clearDirty } = useE1()
+  const { data, update, clearDirty, creationIdRef, submissionRef, resetSubmission, editingActorIdRef } = useE1()
   const editQ = data.editingListingId ? `?edit=${data.editingListingId}` : '' // 단계 이동 시 수정 모드 URL 보존(edit-stability)
   const [showGate, setShowGate] = useState(false)
   const isEdit = !!data.editingListingId
@@ -243,6 +245,15 @@ export default function E1Step5() {
   }
 
   const saveListing = async (bizno = {}) => {
+    const expectedActorId = submittingUser?.id ?? null
+    const { data: initialAuth, error: initialProblem } = await supabase.auth.getSession()
+    if (initialProblem || (initialAuth?.session?.user?.id ?? null) !== expectedActorId || (data.editingListingId && editingActorIdRef.current !== expectedActorId)) throw new Error('계정이 변경됐어요. 현재 계정에서 자료를 다시 확인해 주세요.')
+    // 조용히 올리기는 공통 서버 계약 밖(기존 직접 저장)이라 비로그인도 허용한다. 일반 공개 신규 등록은 계정이 필요하다.
+    const quiet = !data.editingListingId && publishMode === 'quiet'
+    if (!data.editingListingId && !expectedActorId && !quiet) throw new Error('로그인한 뒤 다시 시도해 주세요.')
+    if (!data.editingListingId && !creationIdRef.current) creationIdRef.current = crypto.randomUUID()
+    const submissionId = creationIdRef.current
+
     // 품질 가드 — 빈칸 문장("(주소)에 위치한 (업종) 점포")이 공개되는 것을 막는다.
     // 생성 경로를 고쳐도 이미 만들어진 글은 여기서만 걸린다.
     const badBlocks = findPlaceholderBlocks(data.aiDraft, data.editedTexts)
@@ -254,7 +265,12 @@ export default function E1Step5() {
       )
     }
 
-    const payload = {
+    // 같은 입력의 재시도는 동의·확인 시각과 좌표까지 같은 제출값을 보존한다(같은 명령 재전송).
+    const submissionKey = JSON.stringify({ data, bizno, needsTerms })
+    const cachedPayload = submissionRef.current?.key === submissionKey ? submissionRef.current.payload : null
+    const payload = cachedPayload ?? {
+      // 신규 등록만 유형을 보낸다. 기존 매물 수정은 유형을 바꾸지 않는다(레거시 수정 payload 보존).
+      ...(data.editingListingId ? {} : { listing_type: 'seller' }),
       // 등록 확인사항 동의 기록 — 이번에 동의했을 때만 갱신(재동의 불요 재공개는 기존 기록 유지)
       ...(needsTerms ? { terms_agreed_at: new Date().toISOString(), terms_version: TERMS_VERSION } : {}),
       address:        [data.address, data.detailAddress].filter(Boolean).join(' '),
@@ -312,8 +328,11 @@ export default function E1Step5() {
     }
     // 좌표 저장 — 소유주(E1p)만 하던 것을 양도인에도 적용 (address-autofill §2).
     // 인근 실거래·동향 비교의 위치 키. 지오코딩 1회, 실패는 null(저장을 막지 않는다).
-    const coords = await geocodeAddress(payload.address)
-    if (coords?.lat) { payload.latitude = coords.lat; payload.longitude = coords.lng }
+    if (!cachedPayload) {
+      const coords = await geocodeAddress(payload.address)
+      if (coords?.lat) { payload.latitude = coords.lat; payload.longitude = coords.lng }
+      submissionRef.current = { key: submissionKey, payload, actorId: expectedActorId }
+    }
     // 저장 공통 헬퍼(seller·landlord 공유). 수정=UPDATE / 신규=INSERT(device_id+status)
     // 초안(status='draft')이 있으면 그 행을 그대로 게시한다 — 데이터 이동 없음(D-1)
     // 찜한 사람 알림 재료 — 수정 모드만: 저장 전 값(가격·사진·증빙)을 읽어 두고 저장 뒤 비교 (파트 A3)
@@ -326,12 +345,19 @@ export default function E1Step5() {
         before = row ?? null
       } catch (_) { before = null }
     }
-    const finalPayload = (!isEdit && publishMode === 'quiet') ? quietPayload(payload, data) : payload
-    await persistListing({
+    const finalPayload = quiet ? quietPayload(payload, data) : payload
+    const { data: currentAuth, error: authProblem } = await supabase.auth.getSession()
+    if (authProblem || (currentAuth?.session?.user?.id ?? null) !== expectedActorId || (data.editingListingId && editingActorIdRef.current !== expectedActorId) || (!data.editingListingId && submissionId !== creationIdRef.current)) throw new Error('계정이 변경됐어요. 현재 계정에서 자료를 다시 확인해 주세요.')
+    // 일반 공개 신규는 서버 초안(기존 직접 저장 행)을 쓰지 않고 새 ID로 만든다. 조용히 올리기만 초안 행을 그대로 게시한다.
+    const saved = await persistListing({
       payload: finalPayload,
-      editingListingId: data.editingListingId ?? data.draftListingId ?? null,
+      editingListingId: data.editingListingId ?? (quiet ? data.draftListingId ?? null : null),
       isDemo: data.isDemo,
+      creationId: submissionId,
+      expectedActorId,
     })
+    if (!saved?.id) throw new Error('저장 결과를 확인하지 못했어요. 다시 시도해주세요.')
+    if (!isEdit && !quiet && data.draftListingId) retireLegacyDraft(data.draftListingId)
     if (!isEdit) logEvent('listing_publish_mode', { mode: publishMode })
     if (before) queueChangeNotifications({ before, after: payload }).catch(() => {})
     // 가격을 내렸을 때만 판매자에게 한 번 물어본다 — 자동 발송은 없다 (판매자 우선, 2026-09-15 B2)
@@ -345,11 +371,12 @@ export default function E1Step5() {
       } catch (_) { /* 물어보지 못해도 저장은 끝난다 */ }
     }
     // 자동 채움 출처 기록(파트 B1) — id 를 아는 경우(수정·서버 초안)만. 실패는 침묵
-    const savedId = data.editingListingId ?? data.draftListingId ?? null
+    const savedId = saved.id
     if (savedId && data.fieldSources && Object.keys(data.fieldSources).length) recordFieldSources(savedId, data.fieldSources).catch(() => {})
     if (data.regStartAt && !data.editingListingId) logEvent('reg_time_to_publish', { sec: Math.round((Date.now() - data.regStartAt) / 1000), mode: data.regStartMode ?? 'manual' })
     clearDirty() // 저장 완료 — 이탈 경고 해제 (edit-unsaved-warn)
     clearE1Draft() // 제출 성공 — 임시저장 초안 삭제
+    return saved
   }
 
   const score = calcScore(data)
@@ -524,6 +551,7 @@ export default function E1Step5() {
           initialBizno={data.businessNumber}
           onSave={saveListing}
           onConfirm={() => {
+            resetSubmission() // 다음 등록은 새 등록 ID로
             update({ editingListingId: null }) // 수정 세션 종료
             navigate('/a7/seller')
           }}

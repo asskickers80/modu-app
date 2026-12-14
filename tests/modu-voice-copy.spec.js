@@ -12,7 +12,7 @@ const SUPABASE = 'https://edcqvmgqskeoegpqxlzy.supabase.co/rest/v1'
 const ME = 'voice-device'
 
 const LISTING = {
-  id: 'l1', device_id: ME, status: 'published',
+  id: '70c01000-0000-4000-8000-000000000001', device_id: ME, listing_type: 'seller', status: 'published',
   shop_name: '모두카페', shop_name_public: true,
   address: '서울 마포구 서교동 332-4', transfer_fee: '3000', transfer_type: 'full',
   biz_type: '피자·버거·샌드위치',

@@ -4,14 +4,15 @@
  * ③ 입지 블록(칩·좁은 반경·왕복 보존) ④ 좁은 반경 호출/캐시
  */
 import { test, expect } from './fixtures.js'
-import { mockGemini, mockMarketData, agreeListingTerms, passPublishGate } from './helpers.js'
+import { mockGemini, mockMarketData, agreeListingTerms, passPublishGate, seedSession } from './helpers.js'
+import { installListingCutoverMock, TEST_ACTOR } from './listing-cutover-fixture.js'
 import { listingToContext, listingToLandlordContext } from '../src/lib/completeness.js'
 
 const SUPABASE = 'https://edcqvmgqskeoegpqxlzy.supabase.co/rest/v1'
 const DEV = 'af-dev'
 
 const FULL_L = {
-  id: 'af-l1', listing_type: 'landlord', deal_type: 'both', status: 'published',
+  id: 'a0f10000-0000-4000-8000-000000000001', listing_type: 'landlord', deal_type: 'both', status: 'published',
   address: '인천 영종구 햇내로14번길 9 101호', floor: '1층', area: '84',
   deposit: '3000', monthly_rent: '200', sale_price: '169000', cap_rate: '5.2', occupancy: 'occupied',
   recommended_biz: ['카페'], show_map: true, latitude: 37.49, longitude: 126.49,
@@ -23,7 +24,7 @@ const FULL_L = {
   image_urls: [], device_id: 'other', created_at: '2026-08-01T00:00:00Z',
 }
 const MIN_L = {
-  ...FULL_L, id: 'af-l2', show_map: false, recommended_biz: [], area: null, floor: null,
+  ...FULL_L, id: 'a0f10000-0000-4000-8000-000000000002', show_map: false, recommended_biz: [], area: null, floor: null,
   deposit: null, monthly_rent: null, sale_price: null, cap_rate: null, deal_type: null,
   ai_draft: { description: '설명문만 있는 상가입니다.' },
 }
@@ -177,14 +178,11 @@ test.describe('입지 칩 · 좁은 반경', () => {
 test('신규 등록: 선택한 입지 칩이 INSERT payload의 spot_* 로 저장된다', async ({ page }) => {
   await mockGemini(page)
   await mockMarketData(page)
-  let inserted = null
-  await page.route(`${SUPABASE}/listings*`, async r => {
-    if (r.request().method() === 'POST') {
-      inserted = JSON.parse(r.request().postData() || '{}')
-      return r.fulfill({ status: 201, contentType: 'application/json', body: '[{"id":"sp-1"}]' })
-    }
-    return r.fulfill({ status: 200, contentType: 'application/json', body: '[]' })
-  })
+  // 신규 등록은 로그인 계정의 공통 API create로 저장된다. 외부 요청 가로채기보다 먼저 설치하고 뒤에 Gemini·시세 mock을 다시 등록한다.
+  await seedSession(page, { id: TEST_ACTOR })
+  const mock = await installListingCutoverMock(page, { actorId: TEST_ACTOR })
+  await mockGemini(page)
+  await mockMarketData(page)
 
   await page.goto('/e1/1')
   await page.getByRole('button', { name: /예시/ }).click()
@@ -197,8 +195,8 @@ test('신규 등록: 선택한 입지 칩이 INSERT payload의 spot_* 로 저장
   await agreeListingTerms(page)
   await page.getByRole('button', { name: '매물 공개하기' }).click()
   await passPublishGate(page)
-  await expect.poll(() => inserted).not.toBeNull()
-  const row = Array.isArray(inserted) ? inserted[0] : inserted
+  await expect.poll(() => mock.writes.length).toBe(1)
+  const row = mock.writes[0].payload
   expect(row.spot_frontage).toBe('대로변')
   expect(row.spot_parking).toBe('인근 공영')
   expect(row.spot_visibility).toBe('좋음')
@@ -209,7 +207,7 @@ test('E1p 자산 카드: 등록 사진 실렌더 + 허위 역세권 문구 사�
   await mockGemini(page)
   await page.route(`${SUPABASE}/listings*`, r => r.fulfill({ status: 200, contentType: 'application/json', body: '[]' }))
   const ROW = {
-    id: 'ac-1', listing_type: 'landlord', deal_type: 'lease', status: 'published',
+    id: 'a0c10000-0000-4000-8000-000000000001', listing_type: 'landlord', deal_type: 'lease', status: 'published',
     address: '인천 영종구 햇내로14번길 9 101호', address_detail: '101호', floor: '1', area: '84',
     deposit: '3000', monthly_rent: '250', ai_draft: { description: 'x' }, review_choices: { confirmedAt: 'x' },
     edited_texts: {}, item_visibility: {},
@@ -222,7 +220,7 @@ test('E1p 자산 카드: 등록 사진 실렌더 + 허위 역세권 문구 사�
     localStorage.setItem('modu_user_profile', JSON.stringify({ category: 'landlord' }))
   })
   await page.route(`${SUPABASE}/listings*`, r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(ROW) }))
-  await page.goto('/e1p/4?edit=ac-1')
+  await page.goto('/e1p/4?edit=a0c10000-0000-4000-8000-000000000001')
   // 실사진 — E2L 히어로와 동일 소스(합본 첫 장 = 도면)
   await expect(page.getByTestId('asset-card-photo')).toHaveAttribute('src', 'https://x.test/plan.jpg')
   await expect(page.getByText('홍대입구역')).toHaveCount(0)
@@ -232,7 +230,7 @@ test('E1p 자산 카드: 등록 사진 실렌더 + 허위 역세권 문구 사�
 test('E1p 자산 카드: 사진 없으면 플레이스홀더 유지 + 더미 폴백(45㎡·1층) 부재', async ({ page }) => {
   await mockGemini(page)
   const ROW = {
-    id: 'ac-2', listing_type: 'landlord', deal_type: 'lease', status: 'published',
+    id: 'a0c10000-0000-4000-8000-000000000002', listing_type: 'landlord', deal_type: 'lease', status: 'published',
     address: '인천 영종구 햇내로14번길 9', floor: '', area: '',
     deposit: '3000', monthly_rent: '250', ai_draft: { description: 'x' }, review_choices: { confirmedAt: 'x' },
     edited_texts: {}, item_visibility: {}, image_urls: [], interior_image_urls: [], exterior_image_urls: [],
@@ -243,7 +241,7 @@ test('E1p 자산 카드: 사진 없으면 플레이스홀더 유지 + 더미 폴
     localStorage.setItem('modu_user_profile', JSON.stringify({ category: 'landlord' }))
   })
   await page.route(`${SUPABASE}/listings*`, r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(ROW) }))
-  await page.goto('/e1p/4?edit=ac-2')
+  await page.goto('/e1p/4?edit=a0c10000-0000-4000-8000-000000000002')
   await expect(page.getByTestId('asset-card-photo')).toHaveCount(0) // 플레이스홀더 경로
   await expect(page.getByText('45㎡')).toHaveCount(0) // 가짜 면적 폴백 사망
 })

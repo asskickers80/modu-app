@@ -205,7 +205,7 @@ export function createListingCutoverClient({ transport, legacyReader, legacyPers
   }
   async function listPublic(filters = {}) {
     filterRows([], filters, true); await ready()
-    const [managed, legacy] = await Promise.all([allManaged('public.list', filters), legacyRead('listPublic')])
+    const [managed, legacy] = await Promise.all([allManaged('public.list', filters), legacyRead('listPublic', filters.listingType ? { listingType: filters.listingType } : {})])
     if (!Array.isArray(legacy)) fail('INVALID_RESPONSE', 502)
     legacy.forEach(rowId)
     const mapped = managed.map(dto => { knownManaged.add(rowId(dto)); return managedPublicToListing(dto) })
@@ -228,6 +228,13 @@ export function createListingCutoverClient({ transport, legacyReader, legacyPers
     id = id.toLowerCase()
     if (found.source === 'legacy') {
       if (found.row.status === 'deleted' || (!PUBLIC.has(found.row.status) && !legacyOwner(found.row, who))) fail('NOT_FOUND', 404)
+      // 소유자가 아닌 열람은 마스킹된 공개용 행으로 — 원본 행의 quiet 상호·사진·정확 위치를 내보내지 않는다.
+      if (!legacyOwner(found.row, who) && typeof legacyReader.findPublic === 'function') {
+        const masked = await legacyRead('findPublic', id)
+        if (!masked || rowId(masked) !== id) fail('NOT_FOUND', 404)
+        await assertCurrent(who, true)
+        return markListingSource(masked, { source: 'legacy', access: 'public' })
+      }
       return found.row
     }
     if (who.userId) {

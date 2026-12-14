@@ -1,3 +1,7 @@
+import { detailListingQuery, isManagedListing } from '../lib/listingClient.js'
+import { copyListingSource } from '../lib/listingSource.js'
+import { isMissingSingleRow } from '../lib/publicDataErrors'
+import ManagedListingView from '../components/ManagedListingView'
 import { useState, useEffect, useRef } from 'react'
 import { displayTitle } from '../lib/listingTitle'
 import useSafeBack, { homePath } from '../hooks/useSafeBack'
@@ -6,7 +10,6 @@ import { DEEP_BLOCKS_ENABLED } from '../lib/memberTier'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { useToast } from '../hooks/useToast'
 import Toast from '../components/Toast'
-import { supabase } from '../lib/supabase'
 import { isOwnerOf } from '../lib/ownership'
 import MapPanel from '../components/MapPanel'
 import { startOrOpenConversation } from '../lib/dmStart'
@@ -72,6 +75,12 @@ export default function E2LPropertyDetail() {
   const [listing, setListing] = useState(null)
   const [loading, setLoading] = useState(true)
   const [notFound, setNotFound] = useState(false)
+  const [loadProblem, setLoadProblem] = useState(false) // 조회 실패 — 없는 상가와 구분해 [다시 시도]를 보인다
+  const [loadAttempt, setLoadAttempt] = useState(0)
+  // 화면(id·계정)이 바뀐 뒤 늦게 끝난 변경이 다른 화면에 반영되지 않도록 현재 화면 표식을 비교한다.
+  const scopeRef = useRef('')
+  scopeRef.current = id + '|' + (user?.id ?? '')
+  const scopeNow = () => { const mine = scopeRef.current; return () => scopeRef.current === mine }
   const [showDm, setShowDm] = useState(false)
   const [showDmGate, setShowDmGate] = useState(false)
   const [dmLoading, setDmLoading] = useState(false)
@@ -82,19 +91,25 @@ export default function E2LPropertyDetail() {
 
   // 소유자 상태 전환 — 공용 lib/listingStatus (E2 양도인과 동일 패턴, 복제 금지)
   const changeStatus = async (next, msg) => {
+    if (listing?.id !== id) return
+    const stillHere = scopeNow()
     setStatusBusy(true)
     const { error } = await updateListingStatus(listing.id, next)
+    if (!stillHere()) return
     setStatusBusy(false)
     if (error) { showToast('상태 변경에 실패했어요. 다시 시도해 주세요.'); return }
-    setListing(l => ({ ...l, status: next }))
+    setListing(l => copyListingSource({ ...l, status: next }, l))
     showToast(msg)
   }
 
   // 소프트 삭제 — status='deleted' (하드 삭제는 FK 정책 확정 시). 확인 다이얼로그 필수.
   const handleDelete = async () => {
     setShowDeleteConfirm(false)
+    if (listing?.id !== id) return
+    const stillHere = scopeNow()
     setStatusBusy(true)
     const { error } = await softDeleteListing(listing.id)
+    if (!stillHere()) return
     setStatusBusy(false)
     if (error) { showToast('삭제에 실패했어요. 다시 시도해 주세요.'); return }
     showToast('상가를 내렸어요')
@@ -102,24 +117,36 @@ export default function E2LPropertyDetail() {
   }
 
   useEffect(() => {
-    supabase.from('listings_visible').select('*').eq('id', id).single() // DB 마스킹 뷰 (2026-09-12 파트 B3)
+    let active = true
+    setLoading(true)
+    setListing(null)
+    setNotFound(false)
+    setLoadProblem(false)
+    detailListingQuery(id)
       .then(({ data, error }) => {
-        if (error || !data) setNotFound(true)
+        if (!active) return
+        if (error) {
+          // 없는 상가(404)만 '찾을 수 없어요'. 인증·네트워크·서버 오류는 다시 시도할 수 있게 구분한다.
+          if (isMissingSingleRow(error)) setNotFound(true)
+          else setLoadProblem(true)
+        } else if (!data) setNotFound(true)
         else if (data.status === 'deleted') setNotFound(true) // 소프트 삭제 = 소유자에게도 비노출(영구)
         else if (!VISITOR_VISIBLE.includes(data.status) && !isOwnerOf(data, user?.id)) setNotFound(true)
         else {
           const { business_number, bizno_verified_at, ...safe } = data // eslint-disable-line no-unused-vars
-          setListing(safe)
+          setListing(copyListingSource(safe, data))
         }
         setLoading(false)
       })
-  }, [id, user?.id]) // user 로드 후 소유 판정 재평가 — 렌더 isOwner와 일치
+      .catch(() => { if (active) { setLoadProblem(true); setLoading(false) } })
+    return () => { active = false }
+  }, [id, user?.id, loadAttempt]) // user 로드 후 소유 판정 재평가 — 렌더 isOwner와 일치
 
   // 가입 게이트에서 돌아온 경우(?contact=1) 문의 시트 자동 오픈 (소유자면 무시)
   useEffect(() => {
-    if (!listing) return
+    if (!listing || isManagedListing(listing)) return // 관리형 상가의 직접 문의는 준비 중
     if (searchParams.get('contact') === '1' && !isOwnerOf(listing, user?.id)) setShowDm(true)
-  }, [listing, searchParams])
+  }, [listing, searchParams, user?.id])
 
   // 열람 개방. 행동(문의)만 [F] 게이트 — 계정(세션) 판정 하나로 통일 (IDENTITY-MODEL).
   const handleContact = () => {
@@ -138,6 +165,15 @@ export default function E2LPropertyDetail() {
 
   useEffect(() => { if (listing?.visibility === 'quiet' && !listing.latitude && listing.address) geocodeAddress(listing.address).then(c => c?.lat && setBlurCenter(c)).catch(() => {}) }, [listing?.id]) // eslint-disable-line react-hooks/exhaustive-deps
   if (loading) return <div className="h-screen flex items-center justify-center text-t13 text-gray-400">불러오는 중...</div>
+  if (loadProblem) return (
+    <div className="h-screen flex flex-col items-center justify-center gap-3 px-6 text-center" role="alert">
+      <span className="text-[40px]">⚠️</span>
+      <p className="text-t15 font-bold text-gray-700">상가를 불러오지 못했어요</p>
+      <p className="text-t13 text-gray-500">잠시 후 다시 시도해 주세요</p>
+      <button onClick={() => setLoadAttempt(n => n + 1)} className="mt-2 px-6 py-3 rounded-2xl text-t14 font-bold text-white" style={{ backgroundColor: TEAL }}>다시 시도</button>
+      <button onClick={safeBack} className="text-t14 text-gray-500 min-h-11">돌아가기</button>
+    </div>
+  )
   if (notFound || !listing) return (
     <div className="h-screen flex flex-col items-center justify-center gap-3">
       <span className="text-[40px]">🏢</span>
@@ -147,6 +183,31 @@ export default function E2LPropertyDetail() {
   )
 
   const isOwner = isOwnerOf(listing, user?.id)
+
+  // 관리형(공통 API) 상가 — 공개 응답에 없는 항목은 지어내지 않는 전용 화면. 소유자는 정보 수정·상태 변경.
+  if (isManagedListing(listing)) return (
+    <ManagedListingView row={listing} viewerIsOwner={isOwner} busy={statusBusy} onBack={safeBack}
+      onEdit={() => navigate('/e1p/1?edit=' + encodeURIComponent(listing.id))}
+      onStatus={async (next, consent) => {
+        if (listing.id !== id) return false
+        const stillHere = scopeNow()
+        setStatusBusy(true)
+        try {
+          const { error } = await updateListingStatus(listing.id, next, { consent })
+          if (!stillHere()) return false
+          if (error) throw error
+          if (next === 'deleted') { navigate('/a7/landlord', { replace: true }); return true }
+          const result = await detailListingQuery(listing.id)
+          if (!stillHere()) return false
+          if (result.error) throw result.error
+          setListing(result.data)
+          return true
+        } catch (error) {
+          if (stillHere()) showToast(error?.message || '변경하지 못했어요. 다시 확인해 주세요.')
+          throw error
+        } finally { if (stillHere()) setStatusBusy(false) }
+      }} />
+  )
 
   const deal = listing.deal_type
   const showLease = deal === 'lease' || deal === 'both' || (!deal && (listing.deposit || listing.monthly_rent))

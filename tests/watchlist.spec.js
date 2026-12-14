@@ -21,7 +21,7 @@ const SUPABASE = 'https://edcqvmgqskeoegpqxlzy.supabase.co'
 const REST = `${SUPABASE}/rest/v1`
 const OWNER = 'owner-dev'
 const LISTING = {
-  id: 'w-1', device_id: OWNER, status: 'published', shop_name: '관심 카페', shop_name_public: true,
+  id: 'be993d7a-b630-442c-ada9-a1688f15b499', device_id: OWNER, status: 'published', shop_name: '관심 카페', shop_name_public: true,
   address: '서울 마포구 서교동 332-4 1층', deposit: '3000', monthly_rent: '200', transfer_fee: '5000', transfer_type: 'full',
   area: '33', category_main: '카페·베이커리', ai_draft: {}, review_choices: {}, edited_texts: {}, image_urls: [], facilities: [],
   created_at: new Date(Date.now() - 20 * 864e5).toISOString(), published_at: new Date(Date.now() - 20 * 864e5).toISOString(),
@@ -151,11 +151,11 @@ test('① UI: 찜 → watchlist 저장 + 토스트 "5번째" (count 5) / count 4
     if (req.method() === 'DELETE') return r.fulfill({ status: 204, body: '' })
     return r.fulfill({ status: 200, contentType: 'application/json', body: '[]' })
   })
-  await page.goto('/e2/w-1')
+  await page.goto('/e2/be993d7a-b630-442c-ada9-a1688f15b499')
   await page.getByRole('button', { name: '찜' }).click()
   await expect(page.getByText('양도인에게 관심이 전달됐어요 · 이 매물 관심 5번째')).toBeVisible()
   await expect.poll(() => posts.length).toBe(1)
-  expect(posts[0]).toMatchObject({ target_type: 'listing', target_id: 'w-1' })
+  expect(posts[0]).toMatchObject({ target_type: 'listing', target_id: 'be993d7a-b630-442c-ada9-a1688f15b499' })
   await expect(page.getByRole('button', { name: '찜' })).toHaveAttribute('aria-pressed', 'true')
 
   // 해제 후 다시 찜 — 이번엔 4번째 → 순번 없음
@@ -187,7 +187,7 @@ test('④·⑥ UI: 소유자 카드 — 관심 2명은 숫자만, 한마디는 �
     if (r.request().method() === 'POST') { notifs.push(JSON.parse(r.request().postData() || '{}')); return r.fulfill({ status: 201, contentType: 'application/json', body: JSON.stringify({ id: `n${notifs.length}` }) }) }
     return r.fulfill({ status: 200, contentType: 'application/json', body: '[]' })
   })
-  await page.goto('/e2/w-1')
+  await page.goto('/e2/be993d7a-b630-442c-ada9-a1688f15b499')
   const card = page.getByTestId('watch-owner-card')
   await expect(card.getByTestId('watch-owner-count')).toHaveText('관심 2명')
   await expect(card.getByTestId('watch-owner-summary')).toHaveCount(0) // ⑥ n<3 → 숫자만
@@ -200,7 +200,7 @@ test('④·⑥ UI: 소유자 카드 — 관심 2명은 숫자만, 한마디는 �
   await sheet.getByTestId('owner-slot-평일 오후').click()
   await sheet.getByTestId('owner-msg-send').click()
   await expect(page.getByText('찜한 2명에게 전했어요')).toBeVisible()
-  expect(msgs[0]).toMatchObject({ listing_id: 'w-1', template_key: 'visit_time', payload: { slot: '평일 오후' } })
+  expect(msgs[0]).toMatchObject({ listing_id: 'be993d7a-b630-442c-ada9-a1688f15b499', template_key: 'visit_time', payload: { slot: '평일 오후' } })
   await expect.poll(() => notifs.length).toBe(2)
   expect(notifs[0]).toMatchObject({ type: 'watch_owner_msg', title: '양도인이 답했어요: 방문은 평일 오후에 편해요', device_id: 'w1' })
   await expect(card.getByTestId('owner-msg-open')).toBeDisabled() // 7일 내 2회째 비활성
@@ -241,7 +241,7 @@ test('⑦ UI: 응답 이력 4건 → 답장 시간 미표시, 5건 → "보통 2
     ])
     await page.route(`${REST}/conversations*`, r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(r.request().url().includes('receiver_id=eq.') ? convs : []) }))
     await page.route(`${REST}/messages*`, r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(msgs) }))
-    await page.goto('/e2/w-1')
+    await page.goto('/e2/be993d7a-b630-442c-ada9-a1688f15b499')
     await expect(page.getByRole('button', { name: 'DM으로 문의하기' })).toBeVisible()
     if (n === 4) await expect(page.getByTestId('owner-response-time')).toHaveCount(0)
     else await expect(page.getByTestId('owner-response-time')).toHaveText('이 양도인은 보통 2시간 안에 답해요')

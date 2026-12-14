@@ -6,7 +6,7 @@
  * ⑨ 문안 lint ⑩ 정렬 함수 불변
  */
 import { test, expect } from './fixtures.js'
-import { mockGemini, mockMarketData, seedSession } from './helpers.js'
+import { mockGemini, mockMarketData, seedSession, rowsForUrl } from './helpers.js'
 import { readFileSync } from 'node:fs'
 import { RELAX, RELAX_COPY } from '../config/searchRelax.ts'
 import { findCopyViolations } from '../scripts/lint-copy.mjs'
@@ -14,8 +14,9 @@ import { findPricingSortViolations } from '../scripts/lint-pricing.mjs'
 
 const SUPABASE = 'https://edcqvmgqskeoegpqxlzy.supabase.co'
 const REST = `${SUPABASE}/rest/v1`
+const uid = k => '6666666' + (k.charCodeAt(0) % 10) + '-0000-4000-8000-0000000000' + String(k.charCodeAt(0)).padStart(2, '0')
 const L = (id, over = {}) => ({
-  id, device_id: 'seller-dev', status: 'published', listing_type: 'seller', shop_name: `매물${id}`, shop_name_public: true,
+  id: uid(id), device_id: 'seller-dev', status: 'published', listing_type: 'seller', shop_name: `매물${id}`, shop_name_public: true,
   address: '서울 마포구 서교동 1', transfer_fee: '3500', deposit: '3000', monthly_rent: '200', transfer_type: 'full',
   area: '33', floor: '1', biz_type: null, category_main: '요식업', category_sub: '카페·디저트',
   image_urls: [], interior_image_urls: [], ai_draft: {}, review_choices: {}, edited_texts: {}, item_visibility: {},
@@ -28,8 +29,8 @@ async function explore(page, rows, { login = true } = {}) {
   await page.addInitScript(() => { localStorage.setItem('modu_device_id', 'buyer-dev'); localStorage.setItem('modu_user_profile', JSON.stringify({ category: 'startup' })) })
   const st = { saved: [], posted: [] }
   await page.route(`${REST}/**`, r => r.request().method() === 'GET' ? r.fulfill({ status: 200, contentType: 'application/json', body: '[]' }) : r.fulfill({ status: 204, body: '' }))
-  await page.route(`${REST}/listings_visible*`, r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(rows) }))
-  await page.route(`${REST}/listings*`, r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(rows) }))
+  await page.route(`${REST}/listings_visible*`, r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(rowsForUrl(rows, r.request().url())) }))
+  await page.route(`${REST}/listings*`, r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(rowsForUrl(rows, r.request().url())) }))
   await page.route(`${REST}/saved_searches*`, r => {
     if (r.request().method() === 'POST') { const b = JSON.parse(r.request().postData()); st.posted.push(b); st.saved.push({ id: `s${st.saved.length + 1}`, ...b }); return r.fulfill({ status: 201, contentType: 'application/json', body: '[]' }) }
     return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(st.saved) })

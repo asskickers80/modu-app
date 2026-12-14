@@ -1,3 +1,5 @@
+import { useAuth } from '../contexts/AuthContext'
+import { ownerListingQuery } from '../lib/listingClient.js'
 import { useState, useEffect } from 'react'
 import { displayTitle } from '../lib/listingTitle'
 import { useNavigate } from 'react-router-dom'
@@ -74,6 +76,9 @@ function landlordMeta(l) {
 }
 
 export default function A7LandlordDashboard() {
+  const { user: listingUser } = useAuth()
+  const [listingLoadError, setListingLoadError] = useState(false)
+  const [ownerRetry, setOwnerRetry] = useState(0)
   const navigate = useNavigate()
   const [showProfileSheet, setShowProfileSheet] = useState(false)
   const profileSwipe = useProfileSwipe(() => setShowProfileSheet(true))
@@ -112,21 +117,19 @@ export default function A7LandlordDashboard() {
     return () => { cancelled = true }
   }, [])
 
-  // 내 상가 조회 — 기기 ID 기준 + listing_type='landlord' (내 상가만)
+  // 내 상가 조회 — 공통 매물 API(관리형) + 기존 자료(레거시), listing_type='landlord'만. 오류는 '상가 0건'이 아니다.
   useEffect(() => {
-    const myId = getDeviceId()
-    supabase
-      .from('listings')
-      .select('*')
-      .eq('device_id', myId)
-      .eq('listing_type', 'landlord')
-      .order('created_at', { ascending: false })
-      .then(({ data, error }) => {
-        if (error) { setListingsLoading(false); return }
-        setMyListings(Array.isArray(data) ? data : [])
-        setListingsLoading(false)
-      })
-  }, [])
+    let active = true
+    setMyListings([]); setListingsLoading(true); setListingLoadError(false)
+    ownerListingQuery({ listingType: 'landlord' }).then(({ data, error }) => {
+      if (!active) return
+      if (error) { setListingLoadError(true); setListingsLoading(false); return }
+      const time = l => Date.parse(l.created_at ?? l.updated_at ?? '') || 0
+      setMyListings(Array.isArray(data) ? data.slice().sort((a, b) => time(b) - time(a)) : [])
+      setListingsLoading(false)
+    })
+    return () => { active = false }
+  }, [listingUser?.id, ownerRetry])
 
   // 예시(example)는 0건 취급 — 진행 판정·헤더 파생의 기준
   const activeListings = myListings.filter(l => !['example', 'deleted', 'sold', 'draft'].includes(l.status)) // 삭제·팔림은 목록 영구 제외 (sold는 데이터만 보존)
@@ -228,7 +231,7 @@ export default function A7LandlordDashboard() {
           </div>
 
           {/* ② 내 상가 카드 — 0건 등록 CTA / 1건+ 세로 스택(최대 3, 외 N개 접힘) */}
-          {listingsLoading ? (
+          {listingLoadError ? (<div role="alert" className="p-4 text-t14 text-gray-600">자료를 불러오지 못했어요. <button type="button" className="underline min-h-11" onClick={() => setOwnerRetry(v => v + 1)}>다시 시도</button></div>) : listingsLoading ? (
             /* 목록 로딩 중 — 빈 등록 CTA를 깜빡이지 않는다(뒤로가기 복귀 시 '매물 사라짐' 오인 방지) */
             <div className="mb-4 rounded-2xl border border-gray-100 px-4 py-5 text-t13 text-gray-300" data-testid="listing-loading">
               불러오는 중...

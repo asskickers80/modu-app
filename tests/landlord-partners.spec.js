@@ -30,7 +30,7 @@ test('임대인 홈: 거래처·지원 업체 섹션 — 준비중 정직 표시
 test('썸네일 폴백: 외관 사진만 있는 상가(도면 [])도 카드에 사진 표시', async ({ page }) => {
   await seed(page); mocks(page)
   const row = {
-    id: 'lp-photo', listing_type: 'landlord', deal_type: 'sale', status: 'published',
+    id: '6f30c537-f2b1-4be4-84dd-f3f361c24764', listing_type: 'landlord', deal_type: 'sale', status: 'published',
     address: '인천 영종구 햇내로14번길 9 101호', sale_price: '169000',
     interior_image_urls: [], // 도면 없음 — 빈 배열이 폴백을 막던 버그 케이스
     exterior_image_urls: ['https://x.test/ext1.jpg'],

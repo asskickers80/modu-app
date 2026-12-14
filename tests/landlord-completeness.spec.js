@@ -89,11 +89,11 @@ const SUPABASE = 'https://edcqvmgqskeoegpqxlzy.supabase.co/rest/v1'
 const DEV = 'lc-dev'
 
 const ROW_LOW = {
-  id: 'lc-low', listing_type: 'landlord', deal_type: 'lease', status: 'published',
+  id: 'f7eb984d-6280-4d9c-a606-daecb391766e', listing_type: 'landlord', deal_type: 'lease', status: 'published',
   address: '서울 마포구 서교동 1', show_map: true, device_id: DEV, created_at: '2026-08-01T00:00:00Z',
 } // 점수 10 (위치 공개만)
 const ROW_HIGH = {
-  id: 'lc-high', listing_type: 'landlord', deal_type: 'both', status: 'published',
+  id: '5c5a93cb-e65d-4c73-84b8-a6928789e656', listing_type: 'landlord', deal_type: 'both', status: 'published',
   address: '서울 마포구 서교동 2 101호', address_detail: '101호', floor: '1', area: '40',
   deposit: '3000', monthly_rent: '200', sale_price: '90000', occupancy: 'occupied',
   interior_image_urls: ['https://x.test/p1.jpg'],
@@ -123,7 +123,7 @@ test.describe('extras 저장·복원 (권리관계 서류 — 부가 5점)', () 
     await page.route(`${SUPABASE}/listings*`, r => {
       if (r.request().method() === 'PATCH') {
         patched = JSON.parse(r.request().postData() || '{}')
-        return r.fulfill({ status: 200, contentType: 'application/json', body: '[]' })
+        return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ id: row.id, status: row.status, updated_at: new Date().toISOString() }) })
       }
       return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(row) })
     })
@@ -164,12 +164,12 @@ test.describe('홈 완성도 — 가이드 통합 (guide-completeness-merge)', (
     await expect(page.getByText(/상가 2곳 중 완성도가 가장 낮은 곳 기준/)).toBeVisible()
     // 가이드 기준 상가 통일 — 등록 단계 탭이 대표(최저) 상가 상세로 간다
     await page.getByTestId('guide-register').click()
-    await expect(page).toHaveURL('/e2l/lc-low')
+    await expect(page).toHaveURL('/e2l/f7eb984d-6280-4d9c-a606-daecb391766e')
   })
 
   test('복수 상가(전부 등록 완료): 접힌 얼굴 = 게이지+점수+힌트+라벨+거래 상태', async ({ page }) => {
     const done = { ...ROW_HIGH, image_urls: ['https://x.test/g1.jpg'] } // 가이드 사진 단계 done
-    const done100 = { ...done, id: 'lc-high2', address: '서울 마포구 서교동 3', extras: ['tax'], created_at: '2026-08-03T00:00:00Z' }
+    const done100 = { ...done, id: 'bf0579e6-e9bf-4889-8b8a-de2b50196c5e', address: '서울 마포구 서교동 3', extras: ['tax'], created_at: '2026-08-03T00:00:00Z' }
     mocks(page, [done100, done])
     await page.goto('/a7/landlord')
     const summary = page.getByTestId('guide-summary')

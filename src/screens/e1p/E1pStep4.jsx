@@ -1,3 +1,5 @@
+import { isManagedListing } from '../../lib/listingClient.js'
+import { MANAGED_PHOTO_LIMIT } from '../../lib/listingCutoverCore.js'
 import { useState } from 'react'
 import { generateLandlordFacilityBlock } from '../../lib/gemini'
 import MultiChips from '../../components/MultiChips'
@@ -34,8 +36,11 @@ const EXTRA_DOCS = [
 
 export default function E1pStep4() {
   const navigate = useNavigate()
-  const { data, update } = useE1p()
+  const { data, update, originalListingRef } = useE1p()
+  const managedForm = !data.editingListingId || isManagedListing(originalListingRef.current)
   const editQ = data.editingListingId ? `?edit=${data.editingListingId}` : '' // 단계 이동 시 수정 모드 URL 보존(edit-stability)
+  const photoLimit = managedForm ? MANAGED_PHOTO_LIMIT : 10
+  const remainingPhotos = Math.max(0, photoLimit - (data.floorPlanPhotos?.length ?? 0) - (data.exteriorPhotos?.length ?? 0))
   const [extras, setExtras] = useState(data.extras || [])
   const [toast, setToast] = useState('')
   const [facilityGen, setFacilityGen] = useState(false) // 시설 블록 단건 생성 중 (e1p-facility)
@@ -111,10 +116,10 @@ export default function E1pStep4() {
             </span>
           </div>
           <p className="text-t12 text-gray-400 mb-3">
-            평면도·배치도를 찍어서 올려주세요 (최대 5장)
+            평면도·배치도를 찍어서 올려주세요 {managedForm ? `(도면·외관 합계 ${photoLimit}장)` : '(최대 5장)'}
           </p>
           <PhotoGrid photos={data.floorPlanPhotos || []} onAdd={addFloorPlan} onDelete={delFloorPlan}
-            maxCount={5} firstLabel="대표 도면" accent="#1e6b6b" accentBg="#eef6f6" testId="floorplan-grid" />
+            maxCount={managedForm ? (data.floorPlanPhotos?.length ?? 0) + remainingPhotos : 5} firstLabel="대표 도면" accent="#1e6b6b" accentBg="#eef6f6" testId="floorplan-grid" />
           <p className="text-t11 text-gray-400 mt-2">
             📐 도면이 있으면 임차인이 면적·구조를 바로 확인할 수 있어요
           </p>
@@ -124,11 +129,11 @@ export default function E1pStep4() {
         <div className="mb-6">
           <div className="flex items-center justify-between mb-1">
             <p className="text-t14 font-bold text-gray-900">외관·간판 사진</p>
-            <span className="text-t12 text-gray-400">최대 5장</span>
+            <span className="text-t12 text-gray-400">{managedForm ? `도면·외관 합계 ${photoLimit}장` : '최대 5장'}</span>
           </div>
           <p className="text-t12 text-gray-400 mb-3">건물 외관과 상가 입구를 찍어주세요</p>
           <PhotoGrid photos={data.exteriorPhotos || []} onAdd={addExterior} onDelete={delExterior}
-            maxCount={5} firstLabel="대표 외관" accent="#1e6b6b" accentBg="#eef6f6" testId="exterior-grid" />
+            maxCount={managedForm ? (data.exteriorPhotos?.length ?? 0) + remainingPhotos : 5} firstLabel="대표 외관" accent="#1e6b6b" accentBg="#eef6f6" testId="exterior-grid" />
         </div>
 
         {/* 시설 현황 (e1p-facility) — interior_state: 물리 상태. occupancy(임차 계약)와 별개 */}

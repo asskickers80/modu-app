@@ -5,7 +5,7 @@
  *     CTA 실동작 / 두 축 각자 신호
  */
 import { test, expect } from './fixtures.js'
-import { mockGemini, mockMarketData } from './helpers.js'
+import { mockGemini, mockMarketData, rowsForUrl } from './helpers.js'
 import { computeOperatingSignal, computeSellerSignal } from '../src/lib/oneLinerRules.js'
 import { classifyInquiry, topInquiryTopic } from '../src/lib/inquiryTopics.js'
 import { weekStartOf, addDays, kstToday } from '../src/lib/weekUtil.js'
@@ -187,7 +187,7 @@ async function setupUi(page, { role = 'operating', card = null, listing = null }
   if (listing) {
     await page.route(`${SUPABASE}/listings*`, r => {
       const single = (r.request().headers()['accept'] ?? '').includes('vnd.pgrst.object')
-      return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(single ? listing : [listing]) })
+      return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(single ? listing : rowsForUrl([listing], r.request().url())) })
     })
   }
   await page.addInitScript(c => {
@@ -199,7 +199,7 @@ async function setupUi(page, { role = 'operating', card = null, listing = null }
 }
 
 const SELLER_LISTING = {
-  id: 'sl-1', device_id: 'ol-dev', status: 'published', shop_name: '한줄 카페',
+  id: 'fee11a81-fc87-47e9-8493-e81e38a0f00a', listing_type: 'seller', device_id: 'ol-dev', status: 'published', shop_name: '한줄 카페',
   address: '서울 마포구 서교동 1-1', deposit: '1000', monthly_rent: '100', transfer_fee: '2000',
   transfer_type: 'full', area: '33', category_main: '카페·베이커리', category_sub: '카페·커피전문점',
   published_at: '2026-08-25T00:00:00Z', created_at: '2026-08-25T00:00:00Z',
@@ -265,7 +265,7 @@ test('양도인 홈: 문의 주제 카드가 동향 카드 위에 + CTA는 E1 �
   await expect(page.getByText('오늘의 한 마디')).toHaveCount(0)
 
   await page.getByTestId('one-liner-cta').click()
-  await expect(page).toHaveURL('/e1/1?edit=sl-1')
+  await expect(page).toHaveURL('/e1/1?edit=fee11a81-fc87-47e9-8493-e81e38a0f00a')
 })
 
 test('양도인 홈: 신호 없으면 한 마디만 (동향 카드 자리 무영향)', async ({ page }) => {

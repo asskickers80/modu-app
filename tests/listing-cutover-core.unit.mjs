@@ -283,3 +283,28 @@ test('photo contract refuses excess photos without silently truncating input', (
   assert.equal(photos.length, 5)
   assert.equal(prepareManagedListingPayload({ image_urls: photos.slice(0, 4) }).payload.image_urls.length, 4)
 })
+
+test('레거시 상세: 소유자가 아니면 마스킹된 공개용 행만, 소유자는 원본 행', async () => {
+  const visitor = setup()
+  visitor.state.old = legacy({ user_id: B, title: '원본 비공개 제목', shop_name: '원본 상호', visibility: 'quiet' })
+  visitor.legacyReader.findPublic = async id => { visitor.calls.push(['legacy.findPublic', id]); return { id, listing_type: 'seller', status: 'published', visibility: 'quiet', title: null, shop_name: null } }
+  const masked = await visitor.client.getDetail(OLD)
+  assert.equal(masked.shop_name, null)
+  assert.equal(masked.title, null)
+  assert.ok(visitor.calls.some(call => call[0] === 'legacy.findPublic'))
+  assert.equal(getListingSource(masked).access, 'public')
+
+  const mine = setup()
+  mine.state.old = legacy({ user_id: A, title: '내 원본 제목' })
+  mine.legacyReader.findPublic = async () => { throw new Error('소유자는 공개용 행을 읽지 않는다') }
+  const own = await mine.client.getDetail(OLD)
+  assert.equal(own.title, '내 원본 제목')
+  assert.equal(getListingSource(own).access, 'owner')
+})
+
+test('레거시 상세: 공개용 행이 없으면 원본 행을 대신 내보내지 않는다', async () => {
+  const fixture = setup()
+  fixture.state.old = legacy({ user_id: B, shop_name: '원본 상호' })
+  fixture.legacyReader.findPublic = async () => null
+  await assert.rejects(fixture.client.getDetail(OLD), error => error.status === 404)
+})

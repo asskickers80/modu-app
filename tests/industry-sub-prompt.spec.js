@@ -14,7 +14,7 @@ const MY_DEVICE = 'sub-prompt-device'
 
 // 재질문 대상 — 실 데이터와 같은 형태(백필로 대분류만 채워진 example 매물)
 const TARGET = {
-  id: 'listing-target', device_id: MY_DEVICE, status: 'example',
+  id: '6a0e5f10-0000-4000-8000-000000000001', device_id: MY_DEVICE, status: 'example', listing_type: 'seller',
   shop_name: '테스트 카페', shop_name_public: true,
   biz_type: '카페·디저트', category_main: '카페·베이커리', category_sub: null, ksic_code: null,
   address: '서울 마포구 서교동 1', transfer_fee: '3000',
@@ -23,7 +23,7 @@ const TARGET = {
 }
 // 이미 소분류까지 있는 매물 — 재질문 대상 아님
 const DONE = {
-  ...TARGET, id: 'listing-done', status: 'published',
+  ...TARGET, id: '6a0e5f10-0000-4000-8000-000000000003', status: 'published',
   category_sub: '카페·커피전문점', ksic_code: '56221',
 }
 
@@ -88,7 +88,7 @@ test.describe('업종 소분류 재질문', () => {
         patchUrl = req.url()
         patchBody = JSON.parse(req.postData() ?? '{}')
         saved = true
-        await route.fulfill({ status: 200, contentType: 'application/json', body: '[]' })
+        await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ id: '6a0e5f10-0000-4000-8000-000000000001', status: 'example', updated_at: '2026-07-19T00:00:00Z' }) })
         return
       }
       // 저장 후 재조회에는 반영된 상태를 돌려준다
@@ -107,7 +107,7 @@ test.describe('업종 소분류 재질문', () => {
     expect(patchBody.ksic_code, 'KSIC 코드가 함께 저장되지 않음').toBe('56221')
     // 남의 매물을 고칠 수 없도록 소유권 조건이 쿼리에 포함돼야 함
     expect(patchUrl).toContain(`device_id=eq.${MY_DEVICE}`)
-    expect(patchUrl).toContain('id=eq.listing-target')
+    expect(patchUrl).toContain('id=eq.6a0e5f10-0000-4000-8000-000000000001')
 
     // 저장 후에는 재질문이 사라진다
     await expect(page.getByTestId('industry-sub-prompt')).toHaveCount(0)
@@ -144,7 +144,7 @@ test.describe('업종 소분류 재질문', () => {
 
   // ── 매물 단위 전환 (ORDER-industry-banner-per-listing-v1) ──
   const TARGET2 = {
-    ...TARGET, id: 'listing-target2', shop_name: '홍대 치킨집',
+    ...TARGET, id: '6a0e5f10-0000-4000-8000-000000000002', shop_name: '홍대 치킨집',
     biz_type: '치킨', category_main: '요식업', category_sub: null, ksic_code: null,
     address: '서울 마포구 동교동 2',
   }
@@ -155,13 +155,16 @@ test.describe('업종 소분류 재질문', () => {
       const req = route.request()
       if (req.method() === 'PATCH') {
         patches.push(req.url())
-        await route.fulfill({ status: 200, contentType: 'application/json', body: '[]' })
+        await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ id: new URL(req.url()).searchParams.get('id').replace('eq.', ''), status: 'example', updated_at: '2026-07-19T00:00:00Z' }) })
         return
       }
       const rows = patches.length
         ? [{ ...TARGET, category_sub: '카페·커피전문점', ksic_code: '56221' }, TARGET2]
         : [TARGET, TARGET2]
-      await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(rows) })
+      // 실제 서버처럼 id=eq.* 단건 조회는 그 행만 돌려준다
+      const wanted = new URL(req.url()).searchParams.get('id')?.replace(/^eq\./, '')
+      const body = wanted ? rows.find(row => row.id === wanted) ?? null : rows
+      await route.fulfill({ status: wanted && !body ? 406 : 200, contentType: 'application/json', body: JSON.stringify(body) })
     })
 
     await page.goto('/a7/seller')
@@ -176,8 +179,8 @@ test.describe('업종 소분류 재질문', () => {
 
     // 해당 매물 행에만 PATCH 1회 — 다른 매물 불변
     expect(patches.length).toBe(1)
-    expect(patches[0]).toContain('id=eq.listing-target')
-    expect(patches[0]).not.toContain('listing-target2')
+    expect(patches[0]).toContain('id=eq.6a0e5f10-0000-4000-8000-000000000001')
+    expect(patches[0]).not.toContain('6a0e5f10-0000-4000-8000-000000000002')
 
     // 순차: 다음 미확인 매물이 이어서 지목된다 (요식업 칩)
     await expect(page.getByTestId('industry-prompt-target')).toContainText('홍대 치킨집')
@@ -191,14 +194,14 @@ test.describe('업종 소분류 재질문', () => {
   })
 
   test('헤더 정합: 복수 매물 업종 상이 → 업종 대신 건수 표기', async ({ page }) => {
-    const doneChicken = { ...TARGET2, id: 'done-chicken', status: 'published', category_sub: '치킨', ksic_code: '56193' }
+    const doneChicken = { ...TARGET2, id: '6a0e5f10-0000-4000-8000-000000000004', status: 'published', category_sub: '치킨', ksic_code: '56193' }
     await mockListings(page, [DONE, doneChicken])
     await page.goto('/a7/seller')
     await expect(page.getByText('매물 2건 양도 준비 중')).toBeVisible()
   })
 
   test('헤더 정합: 복수 매물 업종 동일 → 업종 표기 유지', async ({ page }) => {
-    await mockListings(page, [DONE, { ...DONE, id: 'done-2' }])
+    await mockListings(page, [DONE, { ...DONE, id: '6a0e5f10-0000-4000-8000-000000000005' }])
     await page.goto('/a7/seller')
     await expect(page.getByText('카페·베이커리 > 카페·커피전문점 양도 준비 중')).toBeVisible()
   })
@@ -208,7 +211,7 @@ test.describe('업종 소분류 재질문', () => {
     await page.route(SUPABASE_LISTINGS, async route => {
       if (route.request().method() !== 'GET') {
         writes++
-        await route.fulfill({ status: 200, contentType: 'application/json', body: '[]' })
+        await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ id: '6a0e5f10-0000-4000-8000-000000000001', status: 'example', updated_at: '2026-07-19T00:00:00Z' }) })
         return
       }
       await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify([TARGET]) })

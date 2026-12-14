@@ -1,4 +1,5 @@
 import { getDeviceId } from './supabase'
+import { getListingSource, isManagedOwner } from './listingSource.js'
 
 /**
  * 매물 소유자 판정 — 단일 소스 (IDENTITY-MODEL 판정 규칙).
@@ -12,7 +13,8 @@ import { getDeviceId } from './supabase'
  * (device_id·user_id 둘 다 없는 옛 익명 매물은 소유자를 특정할 수 없어 항상 false.)
  */
 export function isOwnerOf(listing, userId = null) {
-  if (userId && listing?.user_id && listing.user_id === userId) return true
+  if (getListingSource(listing)?.source === 'managed') return isManagedOwner(listing, userId)
+  if (listing?.user_id) return Boolean(userId && listing.user_id === userId)
   const deviceId = listing?.device_id
   return !!deviceId && deviceId === getDeviceId()
 }

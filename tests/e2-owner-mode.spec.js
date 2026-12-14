@@ -14,7 +14,7 @@ const LISTINGS = `${SUPABASE}/listings*`
 const MY_DEVICE = 'owner-mode-device'
 
 const LISTING = {
-  id: 'own-1', device_id: MY_DEVICE, status: 'published',
+  id: 'f06ab474-a660-462d-a903-a4387d0c65c0', listing_type: 'seller', device_id: MY_DEVICE, status: 'published',
   shop_name: '내 카페', shop_name_public: true,
   address: '서울 마포구 서교동 332-4', address_detail: null,
   deposit: '3000', monthly_rent: '200', transfer_fee: '3000', transfer_type: 'full',
@@ -52,7 +52,7 @@ test.describe('E2 소유자 모드', () => {
 
   test('내 매물: 안내 바 + 수정 버튼, 문의하기·찜 없음', async ({ page }) => {
     await mockOne(page, LISTING)
-    await page.goto('/e2/own-1')
+    await page.goto('/e2/f06ab474-a660-462d-a903-a4387d0c65c0')
 
     await expect(page.getByTestId('owner-notice-bar')).toBeVisible()
     await expect(page.getByText('내 매물이에요 · 방문자에게 이렇게 보여요')).toBeVisible()
@@ -65,15 +65,15 @@ test.describe('E2 소유자 모드', () => {
 
   test('내 매물: 수정 버튼 → E1 편집 모드로 진입', async ({ page }) => {
     await mockOne(page, LISTING)
-    await page.goto('/e2/own-1')
+    await page.goto('/e2/f06ab474-a660-462d-a903-a4387d0c65c0')
 
     await page.getByTestId('owner-edit-button').click()
-    await expect(page).toHaveURL('/e1/1?edit=own-1')
+    await expect(page).toHaveURL('/e1/1?edit=f06ab474-a660-462d-a903-a4387d0c65c0')
   })
 
   test('본문은 방문자와 동일하게 보인다 (공개 모습 확인)', async ({ page }) => {
     await mockOne(page, LISTING)
-    await page.goto('/e2/own-1')
+    await page.goto('/e2/f06ab474-a660-462d-a903-a4387d0c65c0')
 
     await expect(page.getByText('내 카페')).toBeVisible()
     await expect(page.getByText('카페·베이커리 > 카페·커피전문점')).toBeVisible()
@@ -81,7 +81,7 @@ test.describe('E2 소유자 모드', () => {
 
   test('남의 매물: 현행 그대로 (문의하기 노출, 소유자 UI 없음)', async ({ page }) => {
     await mockOne(page, { ...LISTING, device_id: 'someone-else-device' })
-    await page.goto('/e2/own-1')
+    await page.goto('/e2/f06ab474-a660-462d-a903-a4387d0c65c0')
 
     await expect(page.getByText('DM으로 문의하기')).toBeVisible()
     await expect(page.getByTestId('owner-notice-bar')).toHaveCount(0)
@@ -91,9 +91,9 @@ test.describe('E2 소유자 모드', () => {
 
   test('계정 소유(user_id 우선): device_id 달라도 로그인 id == listing.user_id면 소유자 모드', async ({ page }) => {
     // 로그인 사용자 id = owner-acct. 매물 device_id는 다른 기기지만 user_id가 일치 → 소유자.
-    await seedSession(page, { id: 'owner-acct' })
-    await mockOne(page, { ...LISTING, device_id: 'a-different-device', user_id: 'owner-acct' })
-    await page.goto('/e2/own-1')
+    await seedSession(page, { id: '5e55a000-0000-4000-8000-0000000000b1' })
+    await mockOne(page, { ...LISTING, device_id: 'a-different-device', user_id: '5e55a000-0000-4000-8000-0000000000b1' })
+    await page.goto('/e2/f06ab474-a660-462d-a903-a4387d0c65c0')
 
     await expect(page.getByTestId('owner-notice-bar')).toBeVisible()
     await expect(page.getByText('DM으로 문의하기')).toHaveCount(0) // 소유자는 자기 매물에 문의 안 함
@@ -101,7 +101,7 @@ test.describe('E2 소유자 모드', () => {
 
   test('device_id 없는 옛 매물: 소유자 모드 아님 (문의 불가 안내 유지)', async ({ page }) => {
     await mockOne(page, { ...LISTING, device_id: null })
-    await page.goto('/e2/own-1')
+    await page.goto('/e2/f06ab474-a660-462d-a903-a4387d0c65c0')
 
     await expect(page.getByText('이 매물은 문의할 수 없어요')).toBeVisible()
     await expect(page.getByTestId('owner-notice-bar')).toHaveCount(0)
@@ -117,7 +117,7 @@ test.describe('E2 소유자 모드 — 상태 전환', () => {
 
   test('공개중: 숨기기·내리기 노출, 공개전환·거래완료 버튼은 없음 (마감 흐름 일원화)', async ({ page }) => {
     await mockOne(page, LISTING)
-    await page.goto('/e2/own-1')
+    await page.goto('/e2/f06ab474-a660-462d-a903-a4387d0c65c0')
 
     await expect(page.getByTestId('owner-status-hide')).toBeVisible()
     await expect(page.getByTestId('owner-delete')).toBeVisible()
@@ -128,7 +128,7 @@ test.describe('E2 소유자 모드 — 상태 전환', () => {
 
   test('숨김: 공개전환·내리기 노출, 숨기기·거래완료 버튼은 없음', async ({ page }) => {
     await mockOne(page, { ...LISTING, status: 'hidden' })
-    await page.goto('/e2/own-1')
+    await page.goto('/e2/f06ab474-a660-462d-a903-a4387d0c65c0')
 
     await expect(page.getByTestId('owner-status-publish')).toBeVisible()
     await expect(page.getByTestId('owner-delete')).toBeVisible()
@@ -138,7 +138,7 @@ test.describe('E2 소유자 모드 — 상태 전환', () => {
 
   test('거래완료: 상태 전환·수정 모두 차단', async ({ page }) => {
     await mockOne(page, { ...LISTING, status: 'completed' })
-    await page.goto('/e2/own-1')
+    await page.goto('/e2/f06ab474-a660-462d-a903-a4387d0c65c0')
 
     // 상단 상태 배너에도 같은 문구가 있어 하단 액션 영역으로 한정
     await expect(page.getByTestId('owner-actions').getByText('거래완료된 매물이에요')).toBeVisible()
@@ -150,7 +150,7 @@ test.describe('E2 소유자 모드 — 상태 전환', () => {
 
   test('팔림(sold): 수정 차단 + 내리기 버튼도 없음 (이미 끝난 매물)', async ({ page }) => {
     await mockOne(page, { ...LISTING, status: 'sold' })
-    await page.goto('/e2/own-1')
+    await page.goto('/e2/f06ab474-a660-462d-a903-a4387d0c65c0')
 
     await expect(page.getByTestId('owner-actions').getByText('거래가 끝난 매물이에요')).toBeVisible()
     await expect(page.getByTestId('owner-edit-button')).toHaveCount(0)
@@ -165,19 +165,19 @@ test.describe('E2 소유자 모드 — 상태 전환', () => {
       if (req.method() === 'PATCH') {
         patchUrl = req.url()
         patchBody = JSON.parse(req.postData() ?? '{}')
-        await route.fulfill({ status: 200, contentType: 'application/json', body: '[]' })
+        await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ id: LISTING.id, status: patchBody.status, updated_at: new Date().toISOString() }) })
         return
       }
       await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(LISTING) })
     })
 
-    await page.goto('/e2/own-1')
+    await page.goto('/e2/f06ab474-a660-462d-a903-a4387d0c65c0')
     await page.getByTestId('owner-status-hide').click()
 
     await expect(page.getByText('매물을 숨겼어요')).toBeVisible()
     expect(patchBody.status).toBe('hidden')
     expect(patchUrl).toContain(`device_id=eq.${MY_DEVICE}`)
-    expect(patchUrl).toContain('id=eq.own-1')
+    expect(patchUrl).toContain('id=eq.f06ab474-a660-462d-a903-a4387d0c65c0')
 
     // 재조회 없이도 버튼이 공개 전환으로 바뀐다
     await expect(page.getByTestId('owner-status-publish')).toBeVisible()
@@ -194,7 +194,7 @@ test.describe('E2 소유자 모드 — 상태 전환', () => {
       await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(LISTING) })
     })
 
-    await page.goto('/e2/own-1')
+    await page.goto('/e2/f06ab474-a660-462d-a903-a4387d0c65c0')
     await page.getByTestId('owner-delete').click()
 
     // 시트만 뜨고 상태는 무변경 — X로 닫아도 무변경 (상세 흐름은 close-flow.spec.js)
@@ -216,7 +216,7 @@ test.describe('E2 소유자 모드 — 상태 전환', () => {
       await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(LISTING) })
     })
 
-    await page.goto('/e2/own-1')
+    await page.goto('/e2/f06ab474-a660-462d-a903-a4387d0c65c0')
     await page.getByTestId('owner-status-hide').click()
 
     await expect(page.getByText('상태 변경에 실패했어요. 다시 시도해 주세요.')).toBeVisible()
@@ -236,7 +236,7 @@ test.describe('상태 전환 후 홈 카드 뱃지 갱신', () => {
       const req = route.request()
       if (req.method() === 'PATCH') {
         status = JSON.parse(req.postData() ?? '{}').status
-        await route.fulfill({ status: 200, contentType: 'application/json', body: '[]' })
+        await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ id: LISTING.id, status, updated_at: new Date().toISOString() }) })
         return
       }
       const row = { ...LISTING, status }
@@ -252,7 +252,7 @@ test.describe('상태 전환 후 홈 카드 뱃지 갱신', () => {
     await expect(page.getByTestId('my-listing-card').getByText('공개 중')).toBeVisible()
 
     await page.getByTestId('my-listing-card').click()
-    await expect(page).toHaveURL('/e2/own-1')
+    await expect(page).toHaveURL('/e2/f06ab474-a660-462d-a903-a4387d0c65c0')
     await page.getByTestId('owner-status-hide').click()
     await expect(page.getByText('매물을 숨겼어요')).toBeVisible()
 
