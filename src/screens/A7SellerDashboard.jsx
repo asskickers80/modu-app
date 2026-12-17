@@ -620,7 +620,7 @@ export default function A7SellerDashboard() {
             <div className="flex items-start gap-3">
               <div className="shrink-0 w-8 h-8 rounded-full flex items-center justify-center mt-0.5"
                 style={{ backgroundColor: NAVY }}>
-                <ModuMark size={18} color="#ffffff" highlight={NAVY} />
+                <ModuMark size={18} theme="dark" highlight={NAVY} />
               </div>
               <div className="flex-1 min-w-0">
                 <p className="text-t11 font-bold mb-1.5" style={{ color: NAVY }}>오늘의 한 마디</p>

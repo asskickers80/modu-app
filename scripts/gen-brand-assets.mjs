@@ -8,13 +8,17 @@
  * 구슬 안쪽의 흰 광택은 가장자리와 이어져 있지 않아 살아남는다 — 전역 임계값 방식이면 구멍이 뚫린다.
  * 연한 하늘색 구슬(#dbe9f8 계열)은 채도 검사로 보호한다.
  *
- * 실행: node scripts/gen-brand-assets.mjs
+ * ⚠ 2026-12-17(BRAND-B-20261217) — 이 생성기는 구형(2026-09-14) 로고용이다. 활성 자산(public/brand/b/·public/icon*·favicon·apple-touch-icon)은
+ *    제공 B85 SVG에서 `node scripts/gen-icons.mjs` 로 만든다. 그래서 기본 실행은 아무것도 쓰지 않고 멈춘다.
+ *    역사·롤백 확인용으로만 `node scripts/gen-brand-assets.mjs --legacy-out=<빈 폴더>` 로 그 폴더에만 생성한다(활성 경로 불변).
+ *    아래 helper(knockout·silhouette·ROLE_COLORS)는 테스트가 쓰므로 그대로 둔다.
  */
 import sharp from 'sharp'
 import { existsSync, mkdirSync } from 'node:fs'
 
 const SRC = 'docs/brand/logo.png'
-const OUT = 'public/brand'
+const LEGACY_ARG = process.argv.find(a => a.startsWith('--legacy-out='))
+const OUT = LEGACY_ARG ? LEGACY_ARG.slice('--legacy-out='.length) : 'public/brand'
 
 /** 역할색 — CATEGORY_CONFIG 와 같은 값. 실루엣은 이 색으로만 칠한다 */
 export const ROLE_COLORS = {
@@ -101,6 +105,11 @@ async function main() {
     console.error('  디자이너 확정본(가로형 1070×550 PNG)을 이 경로에 넣고 다시 실행하세요.')
     process.exit(2)
   }
+  if (!LEGACY_ARG) {
+    console.error('[brand] 구형 로고 생성기입니다 — 활성 아이콘·로고를 덮어쓰지 않도록 기본 실행을 막았습니다.')
+    console.error('  활성 자산: node scripts/gen-icons.mjs (B85 SVG 기준). 구형 결과가 꼭 필요하면 --legacy-out=<폴더> 로 별도 폴더에만 생성하세요.')
+    process.exit(3)
+  }
   mkdirSync(OUT, { recursive: true })
   const meta = await sharp(SRC).metadata()
   console.log(`[brand] 원본 ${meta.width}×${meta.height}`)
@@ -138,12 +147,12 @@ async function main() {
     .flatten({ background: '#ffffff' })
     .resize(size, size)
     .png()
-  await pad(512).toFile('public/icon-512.png')
-  await pad(192).toFile('public/icon-192.png')
-  await pad(180).toFile('public/apple-touch-icon.png')
-  await (await silhouette(symbol, ROLE_COLORS.brand)).resize(32, 32, { fit: 'contain', background: { r: 0, g: 0, b: 0, alpha: 0 } }).png().toFile('public/favicon-32.png')
+  await pad(512).toFile(`${OUT}/icon-512.png`)
+  await pad(192).toFile(`${OUT}/icon-192.png`)
+  await pad(180).toFile(`${OUT}/apple-touch-icon.png`)
+  await (await silhouette(symbol, ROLE_COLORS.brand)).resize(32, 32, { fit: 'contain', background: { r: 0, g: 0, b: 0, alpha: 0 } }).png().toFile(`${OUT}/favicon-32.png`)
 
-  console.log('[brand] 생성 완료 — public/brand/*.png, 앱 아이콘 4종')
+  console.log(`[brand] (구형·보관용) 생성 완료 — ${OUT}/ 에만 기록했습니다`)
   console.log('[brand] 확인: /dev/brand 미리보기에서 크기별·역할색·파란 배경·로딩을 눈으로 보세요.')
 }
 if (process.argv[1] && process.argv[1].endsWith('gen-brand-assets.mjs')) main()

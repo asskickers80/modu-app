@@ -282,7 +282,7 @@ export default function A7BusinessDashboard() {
             <div className="flex items-start gap-3">
               <div className="w-8 h-8 rounded-xl flex items-center justify-center shrink-0"
                 style={{ backgroundColor: PURPLE }}>
-                <ModuMark size={18} color="#ffffff" highlight={PURPLE} />
+                <ModuMark size={18} theme="dark" highlight={PURPLE} />
               </div>
               <div className="flex-1">
                 <div className="flex items-center justify-between mb-1">

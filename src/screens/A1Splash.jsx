@@ -4,7 +4,7 @@ import ModuMark from '../components/ModuMark'
 import { supabase } from '../lib/supabase'
 import { getProfile } from '../lib/userProfile'
 import { DEST_MAP } from '../lib/auth'
-import ModuLoading from '../components/ModuLoading'
+import { BrandLogo } from '../components/ModuMark'
 
 // 앱 아이콘과 동일한 진한 하늘 톤
 const SKY_GRADIENT = 'linear-gradient(180deg, #3F9EE6 0%, #85C7F8 100%)'
@@ -84,9 +84,8 @@ export default function A1Splash() {
       {/* ── 중앙 로고 블록 ── */}
       <div className="splash-in flex flex-col items-center gap-6">
 
-        {/* 새 로고(2026-09-14) — 가로형 락업 + 빛줄기(D). 파란 배경이라 흰색 버전.
-            이미지가 없으면 기존 심볼+글자로 내려간다(스플래시가 비지 않는다) */}
-        <ModuLoading width={236} variant="white" label="모두" />
+        {/* B85(2026-12-17) — 제공 세로형 SVG. 파란 배경이라 dark(흰 글자) 버전. 세션 확인이 끝나면 곧 이동한다 */}
+        <BrandLogo variant="stacked" height={156} theme="dark" label="모두" />
 
         {/* 태그라인 */}
         <div className="flex flex-col items-center" style={{ width: 'max-content' }}>

@@ -31,7 +31,7 @@ export default function HomeHeaderBar({
     <div className="flex items-center gap-2 pl-5 pr-4 pt-12 pb-3" data-testid="home-header-bar">
       <ProfileChips dark={dark} onActiveTap={onProfileTap} />
       {badge}
-      <ModuMarkHomeButton size={44} color={markColor} highlight={markHighlight} />
+      <ModuMarkHomeButton size={44} theme={dark ? 'dark' : 'light'} color={markColor} highlight={markHighlight} />
       {extra}
       <button
         data-testid="notify-bell"

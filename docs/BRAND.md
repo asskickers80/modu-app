@@ -61,34 +61,15 @@
 - **출처 라벨 4종** — 화면의 모든 수치에는 "공식 자료(기관·기준일) / 모두가 본 것(기록일) / 양도인이 적은 값 / 내가 넣은 값" 중 하나가 붙는다. 라벨 없는 숫자는 만들지 않는다.
 - **표본 미달이면 숨긴다** — 가짜 숫자·더미 표시 금지(PRICING §1-2).
 
-## 로고 자산 (2026-09-14 확정본)
+## 로고 자산 (2026-12-17 B85 — BRAND-B-20261217)
 
-**원본은 한 장이다** — `docs/brand/logo.png` (가로형 락업 1070×550, 흰 배경 포함). 이 파일은 수정하지 않는다.
-나머지 크기·색은 전부 여기서 파생한다: `node scripts/gen-brand-assets.mjs`
+**원본은 제공 SVG 14개다** — `public/brand/b/` (해시 고정: `docs/brand-b/source-manifest.json`). 수정·재색칠·필터를 쓰지 않는다.
+심볼/가로형/세로형·light/dark 선택은 `src/lib/brandAssets.js` + `ModuArtwork`(`ModuMark`·`ModuLogo`·`BrandLogo`) 한 곳이다.
+앱 아이콘·favicon·Apple·PWA·공유 이미지는 `node scripts/gen-icons.mjs` 로 SVG에서 만든다.
+워드마크 글자는 제공된 **임시 복원 벡터**다 — 최종 운영 반영 전 글자 형태 승인이 필요하다.
 
-| 파생 자산 | 쓰는 자리 |
-|---|---|
-| `public/brand/logo.png` (원본 그대로) | 로딩 D · 흰 배경 위 가로형 |
-| `public/brand/modu-logo.png` | PC판에서 받은 같은 확정 로고 — `ModuArtwork`(ModuMark·ModuLogo)가 쓴다. PC 파일과 같게 유지 |
-| `public/brand/logo-transparent.png` | 파란 배경 위 가로형(A2 등) |
-| `public/brand/logo-white.png` | 파란·남색 배경 위 가로형(스플래시·A2) — 남색 워드마크가 묻히는 자리 |
-| `public/brand/symbol.png` | 심볼만 — 헤더 버튼·워터마크 |
-| `public/brand/symbol-{white,seller,landlord,operating,business,browsing,brand}.png` | 역할색 동그라미 안·작은 자리·파비콘 |
-| `public/icon-512/192.png` · `apple-touch-icon.png` · `favicon-32.png` | 앱 아이콘(정사각, 심볼만, 여백 10%) |
-
-배경 제거는 **테두리에서 이어진 흰색만** 지운다(안쪽 광택 보존). 연한 하늘색 구슬은 채도 검사로 보호한다.
-
-### 로고만 / 로고+글자 자리 구분
-
-| 들어갈 것 | 자리 |
-|---|---|
-| **가로형(심볼+글자)** | 첫 진입 스플래시 · 전체 화면 로딩 · A2 상단 · A6 환영 · 외부 공유 이미지 · 설정>서비스 소개(생기면) |
-| **심볼만(원본 3D PNG)** | 앱 아이콘(192·512·apple-touch) — 홈 화면처럼 큰 자리 |
-| **PC판과 같은 로고(ModuMark / ModuLogo)** | **2026-11-13 대표 결정: 앱 전체를 PC판 로고로 통일.** 홈 헤더 버튼(44px)·마이·커뮤니티·탐색 워터마크·카드 말풍선(15~18px)·역할 선택 상단·둘러보기 홈 머리말·A6. `public/brand/modu-logo.png` 한 장에서 심볼만(`ModuMark`)·심볼+글자(`ModuLogo`)를 잘라 쓴다(`ModuArtwork.jsx`는 PC `modu-web/src/components/ModuArtwork.jsx`와 같은 파일 — 바꿀 때 PC와 같이). 색은 확정 그림 그대로라 `color`·`highlight` 옵션은 무시된다. 2026-09-16에는 이 크기에서 뭉개져 벡터로 되돌렸으나, PC와 같은 처리(흰 배경 제거 필터 포함)로 다시 확인해 또렷함을 확인했다. 벡터 `ModuSymbol`은 로딩 스피너에만 남는다 |
-| **기존 심볼 스피너 유지** | 등록·채팅·사진 업로드의 작은 인라인 로딩(28~72px) — 글자를 넣을 자리가 아니다 |
-
-로딩 D는 디자이너 확정본(`src/styles/modu-d.css`)을 그대로 이식했다. **원본 PNG는 손대지 않고 그 위 빛줄기만 움직인다.**
-기기에서 '동작 줄이기'를 켜면 빛줄기는 멈추고 로딩 표시는 남는다.
+구형(2026-09-14) PNG 원본·파생물은 `docs/brand-b/archive/brand/` 와 Git에 롤백용으로 보관한다. `scripts/gen-brand-assets.mjs`는 구형용이라
+기본 실행이 막혀 있다(`--legacy-out=<폴더>`로 별도 폴더에만 생성).
 
 ## 이 문서를 가리키는 곳
 

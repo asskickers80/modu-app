@@ -67,7 +67,7 @@ export default function BusinessPerformancePage() {
           <div className="flex items-start gap-2.5">
             <div className="w-7 h-7 rounded-lg flex items-center justify-center shrink-0 mt-0.5"
               style={{ backgroundColor: PURPLE }}>
-                <ModuMark size={15} color="#ffffff" highlight={PURPLE} />
+                <ModuMark size={15} theme="dark" highlight={PURPLE} />
               </div>
             <div className="flex-1">
               <p className="text-t11 font-bold" style={{ color: PURPLE }}>모두가 보는 성과 해석</p>

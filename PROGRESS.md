@@ -236,3 +236,10 @@ SERVER-CORE-20261124 오더 `docs/shared-listing-server-contract.md`와 단계�
 - 유지(의도): quiet 등록은 기존 직접 저장, 공개 읽기는 listings_visible 마스킹 보존, 기존(레거시) 행은 보존·재귀속 없음.
 - 남은 문제: ListingCheckButton·VendorTakesManagePage 직접 읽기/쓰기, 업체 [정보 수정] 화면 없음, 관리형 신규의 owner_nickname 미저장(수신자명 "양도인" 대체), 실제 PC↔앱 왕복은 Codex와 후속.
 - 검증: unit 66 pass(listing-cutover-core 26), Playwright 877 passed / 1 skipped, vite build 성공. 실DB 쓰기 없음.
+
+
+## 2026-12-17 모두 앱 — B85 브랜드 적용 (BRAND-B-20261217, 격리 브랜치)
+
+- 상태: 개발·모의 검수 완료, 브랜치 `codex/brand-b-mobile-20261217`. main 미병합·운영/스토어 미배포. 글자 형태 최종 승인 대기(임시 복원 벡터).
+- 검증: lint 4종·build 통과, 단위 70, Playwright 877 passed·5 failed(변경 전과 동일한 환경 원인)·1 skipped, E1 스위트 29→29. 보고서 `docs/brand-b/MOBILE-REPORT.md`.
+- 미검수: 실기기 설치·OS 마스킹·크롤러·실제 앱↔PC 왕복.

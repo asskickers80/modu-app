@@ -1,0 +1,72 @@
+[
+ {
+  "file": "modu-app-icon-sky-frame.svg",
+  "sha256": "de150502f97313e3d0e89c2388870a7c3e4595b7a9dea920223edba3274a09a7",
+  "bytes": 1502
+ },
+ {
+  "file": "modu-app-icon.svg",
+  "sha256": "b0e4ccdc3f01859482dbb0979364aea8cf807e2d248b08739b0981f3e48148c9",
+  "bytes": 1502
+ },
+ {
+  "file": "modu-logo-dark-sky-frame.svg",
+  "sha256": "65a1db52692aba39781ed87df862f31a0993629da6cea919bfa1af9d2f674759",
+  "bytes": 2879
+ },
+ {
+  "file": "modu-logo-dark.svg",
+  "sha256": "dd861f183ce64c602bdaab688f5fd832b0095a3b2ed7d94ad2326cfec01abdd2",
+  "bytes": 2879
+ },
+ {
+  "file": "modu-logo-light.svg",
+  "sha256": "9e7e3ff522ae8bb6c528a9dc5377fa114d1aea4dcecbaa561adbac425d73eb3f",
+  "bytes": 2879
+ },
+ {
+  "file": "modu-logo-sky-frame.svg",
+  "sha256": "1a63682a3ccc35d3f2a020301196c4e83276fc29355404227cf0b408cdfe449f",
+  "bytes": 2879
+ },
+ {
+  "file": "modu-stacked-dark-sky-frame.svg",
+  "sha256": "01b9f91f61dffd1a3b08c0e303e431d1eca90550d6bd8adb2c502e015bd1bb5a",
+  "bytes": 2864
+ },
+ {
+  "file": "modu-stacked-dark.svg",
+  "sha256": "ed227d80fe8bcce6b00a429ad6426fe8cf64bb67c66bd6e58346d74198ec6544",
+  "bytes": 2864
+ },
+ {
+  "file": "modu-stacked-light.svg",
+  "sha256": "6ca410bf1bacbf30cd3e1a81a81cfb1b63a20a34a58d3703f7624a6db59da8cc",
+  "bytes": 2864
+ },
+ {
+  "file": "modu-stacked-sky-frame.svg",
+  "sha256": "844870d69d158a445fada1db71b00079f83cf59d3f9c61e0c6cd6974a44828e4",
+  "bytes": 2864
+ },
+ {
+  "file": "modu-symbol-dark-sky-frame.svg",
+  "sha256": "16900e594d7bdfb3164a997faffda7394403e1e8f3c7355343556ab284c34247",
+  "bytes": 1413
+ },
+ {
+  "file": "modu-symbol-dark.svg",
+  "sha256": "b4ab57345e0b8d8f90eb32dfb98faf29b53af2a392525dacec3a4bef538437e3",
+  "bytes": 1413
+ },
+ {
+  "file": "modu-symbol-light.svg",
+  "sha256": "c66bf66aef53aa9e866a1cfb15d0bbfb5a5cce844c6d23c01b5572f00106f227",
+  "bytes": 1413
+ },
+ {
+  "file": "modu-symbol-sky-frame.svg",
+  "sha256": "72f18a6160d313f72d7d2b034d05319ebbf0296ae898670e6975f80d6b0525bf",
+  "bytes": 1413
+ }
+]

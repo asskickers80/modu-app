@@ -339,7 +339,7 @@ export default function A7LandlordDashboard() {
           <div className="rounded-2xl p-4 mb-3" style={{ backgroundColor: TEAL_BG, border: `1px solid ${TEAL}22` }}>
             <div className="flex items-start gap-3">
               <div className="shrink-0 w-8 h-8 rounded-full flex items-center justify-center mt-0.5" style={{ backgroundColor: TEAL }}>
-                <ModuMark size={18} color="#ffffff" highlight={TEAL} />
+                <ModuMark size={18} theme="dark" highlight={TEAL} />
               </div>
               <div className="flex-1 min-w-0">
                 <p className="text-t11 font-bold mb-1.5" style={{ color: TEAL }}>오늘의 한 마디</p>

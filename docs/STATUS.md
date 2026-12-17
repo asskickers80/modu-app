@@ -567,3 +567,6 @@ PC에서 관리형 DB migration과 공통 Edge 배포·선택 QA 4계정/3신규
 SERVER-CORE-20261124 오더 `docs/shared-listing-server-contract.md`와 단계오더 후속을 PC와 동일하게 배치했다. PC 단일 POST API·JWT 서버 검증 연결·공개 DTO·전송 계약·모의 HTTP 왕복이 준비됐다. 운영 승인 backend는 없으므로 기본503 CUTOVER_REQUIRED이고 기존 개발 UI를 자동전환하지 않는다.
 
 담당자는 문서의 검증 소유권/공개 승인·원자적 요청receipt/revision/감사·현재 권한 재확인·기존 앱 기능 영향/전환 순서를 검토해 단일 DB 전환안을 제시한다. 기존 지침대로 PC가 별도 재잠금 SQL/정책을 임의 작성·적용하지 않는다. 모바일 기능 코드·실제 DB·권한·운영 배포는 이번 전달에서 바꾸지 않았다. 원격main의 기존 P0 e011c3d/07397b1은 보존하며 이번 새 서버 계약의 반영/실제 왕복과 구분한다.
+
+## 2026-12-17 B85 브랜드 모바일 적용 (BRAND-B-20261217)
+격리 브랜치에서 B85 SVG 14개·공통 렌더러·아이콘/manifest/메타 적용. 상세와 실제 검사 수치는 `docs/brand-b/MOBILE-REPORT.md`. 운영 미반영.

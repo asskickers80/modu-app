@@ -36,7 +36,7 @@ for (const [cat, path] of AXES) {
     const bar = page.getByTestId('home-header-bar')
     await expect(bar).toBeVisible()
     await expect(bar.getByRole('button', { name: '프로필 추가' })).toBeVisible() // ProfileChips (+)
-    await expect(bar.getByRole('button', { name: 'modu symbol' })).toBeVisible() // 심볼 홈 버튼
+    await expect(bar.getByRole('button', { name: '모두 홈' })).toBeVisible() // 심볼 홈 버튼
     // ⋯ 시트는 5축 배선(아래 소스 회귀) — "항목 없으면 미노출" 기존 정책이라 렌더 단언은 생략
     // 알림 벨 — 모두 발송 알림 전용 (notification-bell-v1): 벨은 있고 점은 없다
     await expect(bar.getByTestId('notify-bell')).toBeVisible()

@@ -223,7 +223,7 @@ export default function A7OperatingDashboard() {
             <div className="flex items-start gap-3">
               <div className="w-8 h-8 rounded-xl flex items-center justify-center shrink-0"
                 style={{ backgroundColor: GREEN }}>
-                <ModuMark size={18} color="#ffffff" highlight={GREEN} />
+                <ModuMark size={18} theme="dark" highlight={GREEN} />
               </div>
               <div className="flex-1">
                 <div className="flex items-center justify-between mb-1">

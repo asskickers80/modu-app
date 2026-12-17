@@ -1,5 +1,5 @@
 import { useNavigate } from 'react-router-dom'
-import ModuMark from '../components/ModuMark'
+import ModuMark, { BrandLogo } from '../components/ModuMark'
 import ModuLoading, { ModuLockup, ModuSymbolImage } from '../components/ModuLoading'
 
 // ── 현재 색 ──────────────────────────────────────────────
@@ -66,7 +66,7 @@ function MiniSplash({ color, id, label, desc, isCurrent }) {
         className="flex flex-col items-center justify-center gap-2 pt-5 pb-4 px-3"
         style={{ backgroundColor: color }}
       >
-        <ModuMark size={44} color="#ffffff" highlight={color} />
+        <ModuMark size={44} theme="dark" />
         <div className="flex flex-col items-center">
           <p style={{
             fontFamily: 'Pretendard, sans-serif',
@@ -142,27 +142,26 @@ export default function BrandPreviewPage() {
       <main className="flex-1 overflow-y-auto px-5 py-5" style={{ scrollbarWidth: 'none' }}>
 
         {/* ── 🆕 새 로고(2026-09-14 확정본) 실물 확인 ── */}
-        <Section title="🆕 새 로고 — 실제 크기로 확인">
-          <div className="bg-yellow-50 border border-yellow-200 rounded-xl px-4 py-3 mb-4">
-            <p className="text-t11 font-bold text-yellow-800 mb-0.5">원본 PNG 한 장에서 파생한 자산</p>
+        <Section title="B85 로고 — 실제 크기로 확인">
+          <div className="bg-yellow-50 border border-yellow-200 rounded-xl px-4 py-3 mb-4" role="note">
+            <p className="text-t11 font-bold text-yellow-800 mb-0.5">B안 85% 개발 검수본 (BRAND-B-20261217)</p>
             <p className="text-t10 text-yellow-700">
-              그림이 비어 보이면 <span className="font-mono">docs/brand/logo.png</span> 를 넣고
-              <span className="font-mono"> node scripts/gen-brand-assets.mjs</span> 를 실행하면 채워집니다.
+              원본 워드마크 벡터를 찾지 못해 제공된 복원 SVG 글자를 그대로 사용했습니다. 최종 운영 반영 전 글자 형태 승인이 필요합니다.
             </p>
           </div>
 
-          <p className="text-t10 text-brand-muted mb-1">로딩 (글자까지 들어가는 자리 — 전체 화면·스플래시)</p>
+          <p className="text-t10 text-brand-muted mb-1">로딩 (가로형 — 전체 화면 자리, 기본 흰 배경)</p>
           <div className="bg-white rounded-card p-5 border border-brand-border shadow-brand flex flex-col items-center gap-3 mb-4">
             <ModuLoading width={260} />
-            <p className="text-t9 text-brand-muted">빛줄기가 지나갑니다 · 기기에서 '동작 줄이기'를 켜면 정지</p>
+            <p className="text-t9 text-brand-muted">실제 대기 동안만 천천히 깜빡입니다 · 기기에서 '동작 줄이기'를 켜면 정지</p>
           </div>
 
-          <p className="text-t10 text-brand-muted mb-1">가로형 로고 — 흰 배경 / 파란 배경(투명본)</p>
+          <p className="text-t10 text-brand-muted mb-1">가로형 로고 — 밝은 배경 / 어두운 배경</p>
           <div className="flex gap-3 mb-4">
-            <div className="flex-1 bg-white rounded-card p-4 border border-brand-border flex items-center justify-center">
+            <div className="flex-1 min-w-0 bg-white rounded-card p-4 border border-brand-border flex items-center justify-center">
               <ModuLockup width={180} />
             </div>
-            <div className="flex-1 rounded-card p-4 flex items-center justify-center" style={{ backgroundColor: '#1683B8' }}>
+            <div className="flex-1 min-w-0 rounded-card p-4 flex items-center justify-center" style={{ backgroundColor: '#103B52' }}>
               <ModuLockup width={180} white />
             </div>
           </div>
@@ -177,7 +176,7 @@ export default function BrandPreviewPage() {
             ))}
           </div>
 
-          <p className="text-t10 text-brand-muted mb-1">역할색 동그라미 안 (카드 말풍선 15~18px) — 흰 실루엣</p>
+          <p className="text-t10 text-brand-muted mb-1">역할색 동그라미 안 (카드 말풍선 15~18px) — 어두운 배경용 심볼</p>
           <div className="flex gap-3 bg-white rounded-card p-5 border border-brand-border shadow-brand mb-4">
             {[['양도인', '#1a4d8f'], ['소유주', '#1e6b6b'], ['사장님', '#2d7a4f'], ['기업회원', '#7d4ba3'], ['구경', '#8a8a8e']].map(([label, bg]) => (
               <div key={label} className="flex flex-col items-center gap-1">
@@ -185,16 +184,6 @@ export default function BrandPreviewPage() {
                   <ModuSymbolImage size={18} role="white" />
                 </div>
                 <p className="text-t9 text-brand-muted">{label}</p>
-              </div>
-            ))}
-          </div>
-
-          <p className="text-t10 text-brand-muted mb-1">역할색 실루엣 (파비콘·단색 자리)</p>
-          <div className="flex gap-4 bg-white rounded-card p-5 border border-brand-border shadow-brand">
-            {['brand', 'seller', 'landlord', 'operating', 'business', 'browsing'].map(r => (
-              <div key={r} className="flex flex-col items-center gap-1">
-                <ModuSymbolImage size={32} role={r} />
-                <p className="text-t9 text-brand-muted">{r}</p>
               </div>
             ))}
           </div>
@@ -250,7 +239,7 @@ export default function BrandPreviewPage() {
           <div className="flex items-end gap-5 bg-white rounded-card p-5 border border-brand-border shadow-brand">
             {[16, 32, 48, 64, 96].map(sz => (
               <div key={sz} className="flex flex-col items-center gap-1">
-                <ModuMark size={sz} highlight={sz <= 16 ? 'none' : '#ffffff'} />
+                <ModuMark size={sz} />
                 <p className="text-t9 text-brand-muted">{sz}px</p>
               </div>
             ))}
@@ -260,10 +249,10 @@ export default function BrandPreviewPage() {
         {/* ── 심볼 반전형 ── */}
         <Section title="Symbol — 반전형 (dark bg)">
           <div className="flex items-end gap-5 rounded-card p-5 shadow-brand-md"
-            style={{ backgroundColor: '#1683B8' }}>
+            style={{ backgroundColor: '#103B52' }}>
             {[16, 32, 48, 64, 96].map(sz => (
               <div key={sz} className="flex flex-col items-center gap-1">
-                <ModuMark size={sz} color="#fff" highlight="#1683B8" />
+                <ModuMark size={sz} theme="dark" />
                 <p className="text-t9 text-white/60">{sz}px</p>
               </div>
             ))}
@@ -271,31 +260,14 @@ export default function BrandPreviewPage() {
         </Section>
 
         {/* ── 로고 락업 ── */}
-        <Section title="Logotype — 세로 락업">
-          <div className="flex gap-4">
-            <div className="flex-1 bg-white rounded-card p-5 border border-brand-border shadow-brand flex flex-col items-center gap-3">
-              <ModuMark size={56} />
-              <div className="text-center">
-                <p className="text-[28px] text-brand-ink leading-none"
-                  style={{ fontWeight: 800, letterSpacing: '-0.047em', fontFamily: 'Pretendard, sans-serif' }}>모두</p>
-                <p className="text-t13 text-brand-blue mt-1 text-center"
-                  style={{ fontWeight: 700, letterSpacing: '-0.012em', lineHeight: '1.22', fontFamily: 'Pretendard, sans-serif' }}>
-                  Everyone,<br />Everything!
-                </p>
+        <Section title="Logotype — 세로형 원본">
+          <div className="flex flex-wrap gap-4">
+            {['light', 'dark'].map(theme => (
+              <div key={theme} data-brand-preview={theme} className="flex-1 min-w-[140px] rounded-card p-5 border border-brand-border shadow-brand flex items-center justify-center"
+                style={{ background: theme === 'dark' ? '#103B52' : '#FFFFFF' }}>
+                <BrandLogo variant="stacked" height={140} theme={theme} />
               </div>
-            </div>
-            <div className="flex-1 rounded-card p-5 shadow-brand-md flex flex-col items-center gap-3"
-              style={{ backgroundColor: '#123A5E' }}>
-              <ModuMark size={56} color="#fff" highlight="#123A5E" />
-              <div className="text-center">
-                <p className="text-[28px] text-white leading-none"
-                  style={{ fontWeight: 800, letterSpacing: '-0.047em', fontFamily: 'Pretendard, sans-serif' }}>모두</p>
-                <p className="text-t13 text-brand-tagline mt-1 text-center"
-                  style={{ fontWeight: 700, letterSpacing: '-0.012em', lineHeight: '1.22', fontFamily: 'Pretendard, sans-serif' }}>
-                  Everyone,<br />Everything!
-                </p>
-              </div>
-            </div>
+            ))}
           </div>
         </Section>
 

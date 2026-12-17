@@ -1,0 +1,25 @@
+.modu-artwork {
+  display: inline-block;
+  width: calc(var(--modu-artwork-height) * var(--modu-artwork-ratio));
+  height: auto;
+  max-width: 100%;
+  aspect-ratio: var(--modu-artwork-ratio);
+  object-fit: contain;
+  flex-shrink: 0;
+  vertical-align: middle;
+}
+
+@keyframes modu-brand-pending {
+  0%, 100% { opacity: 0.45; }
+  50% { opacity: 1; }
+}
+.modu-spinner[data-reduced-motion='false'] { animation: modu-brand-pending 1.5s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) {
+  .modu-spinner { animation: none; }
+}
+
+/* 로딩·스플래시 가로형 — 실제 pending 동안만 천천히 깜빡인다. 동작 줄이기에서는 정지. */
+.modu-pending { animation: modu-brand-pending 1.5s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) {
+  .modu-pending { animation: none; }
+}

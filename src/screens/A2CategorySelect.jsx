@@ -176,7 +176,7 @@ export default function A2CategorySelect() {
             animation: 'om-sunpulse 4.5s ease-in-out infinite',
           }}
         >
-          <ModuMark size={26} color="#FFFFFF" highlight="#FFCB55" />
+          <ModuMark size={26} theme="light" />
         </div>
 
         {/* 배경 미니구름 (장식) */}
