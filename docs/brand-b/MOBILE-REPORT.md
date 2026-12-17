@@ -17,10 +17,10 @@
 
 ## 검증 (모의 격리; 실서버·실기기 아님)
 환경: 격리 Vite(5199), `.env` 미사용·비밀 아닌 fixture 값을 프로세스 환경변수로만 주입.
-- 변경 전 기준(같은 환경): Playwright 5건 실패 = 환경 원인(실서버 읽기에 의존하던 테스트 5개) — 변경 후 동일 5건, 신규 실패 0.
+- 변경 전 기준(같은 환경): Playwright 5건 실패(coming-soon:21, demo-flow:146, industry-sub-prompt:130, next-action:142, seller/listing:25) — 동일 모의환경의 변경 전 코드(9eb9eab)에서도 동일 5실패 재현, 원인은 별도 조사(실서버 읽기 의존은 가설일 뿐 입증되지 않음). 변경 후에도 동일 5건, 신규 실패 0.
 - 변경 후: `npm run lint` 4종 ok, `vite build` 성공, 단위 70 pass, Playwright 877 passed / 5 failed(위 기준과 동일) / 1 skipped.
 - E1 보호: 변경 전 `e1-seller-snapshot` 외 E1 계열 29 passed → 변경 후 29 passed.
-- 신규: `tests/brand-assets.unit.mjs`(4), `tests/brand-assets.spec.js`(5: 390/360/768 비율±1%·잘림 없음·light/dark·스플래시·동작 줄이기·manifest/메타 응답). 기존 단언 변경 2건(동일 의미): 홈 버튼 이름 `modu symbol`→`모두 홈`, 로딩 shimmer 숨김→애니메이션 `none`.
+- 신규: `tests/brand-assets.unit.mjs`(4), `tests/brand-assets.spec.js`(10: 6역할 홈 헤더×360/390/768 포함, 비율±1%·잘림 없음·light/dark·스플래시·동작 줄이기·manifest/메타 응답). 기존 단언 변경 2건(동일 의미): 홈 버튼 이름 `modu symbol`→`모두 홈`, 로딩 shimmer 숨김→애니메이션 `none`.
 - 사진: `mobile-shots/{before,after}-*.png`(스플래시·역할선택·양도인/기업회원 홈·/dev/brand 390/360/768).
 
 ## 양도인 영향 diff 요약

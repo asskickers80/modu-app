@@ -241,5 +241,5 @@ SERVER-CORE-20261124 오더 `docs/shared-listing-server-contract.md`와 단계�
 ## 2026-12-17 모두 앱 — B85 브랜드 적용 (BRAND-B-20261217, 격리 브랜치)
 
 - 상태: 개발·모의 검수 완료, 브랜치 `codex/brand-b-mobile-20261217`. main 미병합·운영/스토어 미배포. 글자 형태 최종 승인 대기(임시 복원 벡터).
-- 검증: lint 4종·build 통과, 단위 70, Playwright 877 passed·5 failed(변경 전과 동일한 환경 원인)·1 skipped, E1 스위트 29→29. 보고서 `docs/brand-b/MOBILE-REPORT.md`.
+- 검증: lint 4종·build 통과, 단위 70, Playwright 877 passed·5 failed(동일 모의환경의 변경 전 코드에서도 동일 5건 재현·원인 별도 조사)·1 skipped, E1 스위트 29→29. 보고서 `docs/brand-b/MOBILE-REPORT.md`.
 - 미검수: 실기기 설치·OS 마스킹·크롤러·실제 앱↔PC 왕복.

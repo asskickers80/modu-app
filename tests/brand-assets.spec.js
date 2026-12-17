@@ -58,22 +58,30 @@ test('원본 viewBox 비율·밝은/어두운 자산 선택 — 브랜드 미리
   }
 })
 
-test('6역할 홈 헤더: 기업회원(어두운 보라 헤더)은 dark, 나머지는 light — 홈 버튼 이동과 이름 유지', async ({ page }) => {
-  for (const [cat, path, theme] of [['seller', '/a7/seller', 'light'], ['business', '/a7/business', 'dark']]) {
+// 구경(browsing)만 심볼이 아닌 가로형 홈 버튼(ModuLogoHomeButton)을 쓴다 — 실제 화면 구성 그대로 검사
+const ROLES = [
+  ['seller', '/a7/seller', 'light', 'symbol'], ['landlord', '/a7/landlord', 'light', 'symbol'], ['startup', '/a7/startup', 'light', 'symbol'],
+  ['operating', '/a7/operating', 'light', 'symbol'], ['browsing', '/a7/browsing', 'light', 'logo'], ['business', '/a7/business', 'dark', 'symbol'],
+]
+for (const [cat, path, theme, shape] of ROLES) {
+  test(`6역할 홈 헤더 — ${cat}: ${theme} ${shape === 'logo' ? '가로형' : '심볼'}, 홈 버튼 이동·이름 유지, 360/390/768px 잘림 없음`, async ({ page }) => {
     await seedRole(page, cat)
-    await page.goto(path)
-    const bar = page.getByTestId('home-header-bar')
-    await expect(bar).toBeVisible()
-    const home = bar.getByRole('button', { name: '모두 홈' })
-    await expect(home).toBeVisible()
-    const logo = home.locator('img.modu-artwork')
-    await expect(logo).toHaveAttribute('data-brand-theme', theme)
-    await expect(logo).toHaveAttribute('src', new RegExp(`/brand/b/modu-symbol-${theme}\\.svg\\?v=20261217-b1`))
-    await home.click()
+    for (const width of WIDTHS) {
+      await page.setViewportSize({ width, height: 844 })
+      await page.goto(path)
+      const home = page.getByRole('button', { name: '모두 홈' }).first()
+      await expect(home).toBeVisible()
+      const logo = home.locator('img.modu-artwork')
+      await expect(logo).toHaveAttribute('data-brand-theme', theme)
+      await expect(logo).toHaveAttribute('src', new RegExp(`/brand/b/modu-${shape}-${theme}\\.svg\\?v=20261217-b1`))
+      const [o] = (await observe(page)).filter(l => l.src.includes('modu-' + shape))
+      expect(Math.abs(o.ratio / VIEWBOX['modu-' + shape] - 1)).toBeLessThan(0.01)
+      expect(o.left).toBeGreaterThanOrEqual(0); expect(o.right).toBeLessThanOrEqual(width)
+    }
+    await page.getByRole('button', { name: '모두 홈' }).first().click()
     await expect(page).toHaveURL(new RegExp(path + '$'))
-    await page.unrouteAll({ behavior: 'ignoreErrors' })
-  }
-})
+  })
+}
 
 test('스플래시(/): 세로형 dark SVG, 그 자리에서 잘리지 않는다', async ({ page }) => {
   await mockGemini(page)
