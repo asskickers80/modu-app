@@ -31,8 +31,8 @@ for (const [index, size] of sizes.entries()) {
   offset += parts[index].length
 }
 writeFileSync('public/favicon.ico', Buffer.concat([header, ...parts]))
-const logo = readFileSync('public/brand/b/modu-logo-light.svg')
+const logo = readFileSync('public/brand/b/refined/modu-logo-light.svg')
 const share = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 630" preserveAspectRatio="xMidYMid meet"><rect width="1200" height="630" fill="#F4F8FE"/><image href="data:image/svg+xml;base64,${logo.toString('base64')}" x="300" y="190.47" width="600" height="249.06" preserveAspectRatio="xMidYMid meet"/></svg>`
 writeFileSync('public/brand/b/modu-share.svg', share)
 await sharp(Buffer.from(share)).png().toFile('public/brand/b/modu-share.png')
-console.log('B85 SVG → square platform icons/ICO/OG generated; original masters unchanged.')
+console.log('Shared SVG → icons unchanged; refined lockup OG generated; supplied masters preserved.')

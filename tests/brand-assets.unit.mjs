@@ -25,7 +25,7 @@ test('해석기는 고정 자산만 고른다 — 임의 variant 거부·재색�
     for (const theme of ['light', 'dark']) {
       const a = brandAsset(variant, theme)
       assert.equal(a.ratio, shape.width / shape.height)
-      assert.match(a.src, new RegExp(`^/brand/b/modu-${variant === 'lockup' ? 'logo' : variant}-${theme}\\.svg\\?v=${BRAND_ASSET_VERSION}$`))
+      assert.match(a.src, new RegExp(`^/brand/b/${variant === 'symbol' ? '' : 'refined/'}modu-${variant === 'lockup' ? 'logo' : variant}-${theme}\\.svg\\?v=${BRAND_ASSET_VERSION}$`))
       const box = read(a.src.split('?')[0].slice(1).replace(/^/, 'public/')).toString().match(/viewBox="0 0 ([\d.]+) ([\d.]+)"/)
       assert.ok(box, a.src)
       assert.ok(Math.abs(Number(box[1]) / Number(box[2]) - a.ratio) < 0.0005, `${a.src} 비율`)
@@ -68,4 +68,32 @@ test('메타·manifest 버전과 공유 이미지, 구형 자산·필터 부재'
   }
   const renderer = read('src/components/ModuArtwork.jsx').toString()
   assert.doesNotMatch(renderer, /feColorMatrix|feComposite|<filter|modu-logo\.png|modu-loading\.gif|scaleX|scaleY/)
+})
+
+test('BRAND-REFINE-20261219 — 파생 8개는 원본과 첫 심볼 transform 한 곳만 다르고 심볼 80/85·중심 −3%(글자높이 비율)', () => {
+  assert.equal(BRAND_ASSET_VERSION, '20261219-b2')
+  const num = '(-?[\\d.]+)'
+  for (const variant of ['light', 'dark', 'sky-frame', 'dark-sky-frame']) {
+    for (const shape of ['logo', 'stacked']) {
+      const name = `modu-${shape}-${variant}.svg`
+      const master = read('public/brand/b/' + name).toString()
+      const refined = read('public/brand/b/refined/' + name).toString()
+      const t = new RegExp(`transform="translate\\(${num} ${num}\\) scale\\(${num}\\)"`)
+      const tm = master.match(t), tr = refined.match(t)
+      assert.ok(tm && tr, name)
+      // 첫 transform 하나만 바꾼 결과와 같아야 한다(글자·path·stroke·viewBox·컨테이너 동일)
+      assert.equal(master.replace(tm[0], tr[0]), refined, name + ' 차이는 transform 하나')
+      const [, mx, my, ms] = tm.map(Number), [, rx, ry, rs] = tr.map(Number)
+      if (shape === 'logo') {
+        assert.ok(Math.abs(rs / ms - 80 / 85) < 1e-9, '가로형 심볼 배율 80/85')
+        // 글자 전체 높이 100 기준: 심볼 높이 85→80, 중심 변화량/글자높이 = −0.03 (px 아닌 비율)
+        assert.ok(Math.abs(120 * ms - 85) < 1e-9 && Math.abs(120 * rs - 80) < 1e-9, '심볼 높이 85→80')
+        const delta = (ry + 60 * rs) - (my + 60 * ms)
+        assert.ok(Math.abs(delta / 100 + 0.03) < 1e-9, '중심 −0.03 × 글자높이')
+      } else {
+        assert.ok(Math.abs(rs / ms - 80 / 85) < 1e-9, '세로형 심볼 배율 80/85')
+        assert.ok(Math.abs((rx + 118 * rs / 2) - 91.5) < 1e-6, '세로형 가로 중앙 유지')
+      }
+    }
+  }
 })

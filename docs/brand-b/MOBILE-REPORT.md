@@ -28,3 +28,9 @@
 
 ## 미검수·후속
 실제 Safari/iOS·Android 설치와 OS 마스킹, 소셜 크롤러 결과, 실제 앱↔PC 왕복, 운영 배포 후 캐시 갱신은 미검수. 롤백: 이 브랜치 커밋 `git revert`(구형 원본은 archive에 보존).
+
+## BRAND-REFINE-20261219 (모바일 반영)
+- 기준: PC 257d1a8 + 보정 / 앱 cc91415. 원본 14 SVG 불변(해시 검사 유지). `scripts/refine-brand-lockups.mjs`로 `public/brand/b/refined/` 파생 8개 생성(PC 전달본과 바이트 동일). 파생과 원본의 차이는 첫 심볼 transform 하나뿐.
+- 가로형 심볼 85→80%·중심 글자 전체높이 −3%(비율), 세로형 같은 80/85·글자높이 3% 상승, 글자·viewBox·컨테이너 동일. brandAssets resolver: lockup/stacked만 refined 경로, symbol은 원래 경로. 캐시 버전 20261219-b2.
+- gen-icons: 공유 이미지 입력만 refined. 기존 아이콘 11종+ICO bytes 재생성 후 동일 확인. 모바일 favicon 대상 경로(public/favicon-32.png)는 기존 유지.
+- 임시 복원 글자 승인 조건 유지. 운영/스토어/main/DB 미변경.
