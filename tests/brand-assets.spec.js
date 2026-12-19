@@ -25,7 +25,7 @@ async function seedRole(page, cat) {
   }, cat)
 }
 
-/** 페이지의 모든 B85 로고 이미지를 읽어 비율·잘림·로드 상태를 돌려준다 */
+/** 페이지의 모든 B안 로고 이미지를 읽어 비율·잘림·로드 상태를 돌려준다 */
 const observe = page => page.evaluate(() => [...document.querySelectorAll('img.modu-artwork')].map(img => {
   const r = img.getBoundingClientRect()
   return {
@@ -40,7 +40,7 @@ test('원본 viewBox 비율·밝은/어두운 자산 선택 — 브랜드 미리
   for (const width of WIDTHS) {
     await page.setViewportSize({ width, height: 844 })
     await page.goto('/dev/brand')
-    await expect(page.getByText('B85 로고 — 실제 크기로 확인')).toBeVisible()
+    await expect(page.getByText('B안 보정 로고 — 실제 크기로 확인')).toBeVisible()
     await expect.poll(async () => { const l = await observe(page); return l.length > 8 && l.every(x => x.loaded) }, { message: '모든 로고 이미지가 로드될 때까지(첫 요청 지연 허용, 최종 loaded는 아래에서 다시 단언)' }).toBe(true)
     const logos = await observe(page)
     for (const logo of logos) {

@@ -62,7 +62,7 @@ test.describe('자산 파이프라인 (유닛)', () => {
 
 test('④⑤ 브랜드 미리보기: 로고가 비지 않고, 동작 줄이기에서도 로딩 표시가 남되 움직임은 없다', async ({ page }) => {
   await page.goto('/dev/brand')
-  const section = page.getByText('B85 로고 — 실제 크기로 확인')
+  const section = page.getByText('B안 보정 로고 — 실제 크기로 확인')
   await expect(section).toBeVisible()
   // SVG 가 없으면 이미지가 실패하고 스피너로 내려간다 — 어느 쪽이든 로딩 표시는 존재한다
   const loading = page.getByTestId('modu-loading')

@@ -142,7 +142,7 @@ export default function BrandPreviewPage() {
       <main className="flex-1 overflow-y-auto px-5 py-5" style={{ scrollbarWidth: 'none' }}>
 
         {/* ── 🆕 새 로고(2026-09-14 확정본) 실물 확인 ── */}
-        <Section title="B85 로고 — 실제 크기로 확인">
+        <Section title="B안 보정 로고 — 실제 크기로 확인">
           <div className="bg-yellow-50 border border-yellow-200 rounded-xl px-4 py-3 mb-4" role="note">
             <p className="text-t11 font-bold text-yellow-800 mb-0.5">B안 개발 검수본 · 글자와 함께 쓰는 로고는 심볼 80%·중심 글자높이 3% 위 (BRAND-REFINE-20261219)</p>
             <p className="text-t10 text-yellow-700">
