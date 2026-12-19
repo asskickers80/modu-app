@@ -40,3 +40,9 @@
 
 ## BRAND-REFINE-B4-20261219
 - 대표 요청으로 심볼만 77→74%(원본 대비 74/85)로 추가 축소. 중심 글자높이 −3%·글자·15% 간격·viewBox·색·단독 아이콘 유지. 파생 8개·공유 이미지 재생성, 캐시 20261219-b4. PC 0e4f77b 스크립트 사용(PC 파생 8개와 cmp 동일).
+
+## 운영 반영 기록 (2026-12-19, docs-only)
+- Codex가 대표의 직접 지시로 앱 소스 `4defb1a`를 Vercel 운영에 배포: `dpl_8cEffLmvoAUajgvberxR7QENEj2L` — https://modu-app-asskickers80s-projects.vercel.app , modu-app-seven.vercel.app (PC e4bc154 / `dpl_FE4EGNPS4YCvyypd1VHiMtfrTdtT` / modu-web.vercel.app). 모바일 세션은 배포·병합을 하지 않았다.
+- Codex 확인: 별칭 18자산 byte 동일, 실제 빌드 5화면 61로고 오류 0(HTTP API 차단 조건), 가입 이동 정상. main/DB/Auth/권한/스토어 변경 없음.
+- main 9eb9eab·git-main 별칭은 이전 버전 — main 배포로 로고를 되돌리지 말 것. 병합은 별도 승인.
+- 승인된 것은 임시 복원 글자 포함 74% 시안. 원본 벡터 확보 아님. 실기기·소셜 크롤러·실제 왕복 미확인.

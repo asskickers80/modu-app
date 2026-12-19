@@ -243,3 +243,11 @@ SERVER-CORE-20261124 오더 `docs/shared-listing-server-contract.md`와 단계�
 - 상태: 개발·모의 검수 완료, 브랜치 `codex/brand-b-mobile-20261217`. main 미병합·운영/스토어 미배포. 글자 형태 최종 승인 대기(임시 복원 벡터).
 - 검증: lint 4종·build 통과, 단위 70, Playwright 877 passed·5 failed(동일 모의환경의 변경 전 코드에서도 동일 5건 재현·원인 별도 조사)·1 skipped, E1 스위트 29→29. 보고서 `docs/brand-b/MOBILE-REPORT.md`.
 - 미검수: 실기기 설치·OS 마스킹·크롤러·실제 앱↔PC 왕복.
+
+## 2026-12-19 모두 앱 — 로고 보정 b4 운영 반영 기록 (BRAND-REFINE-20261219, docs-only)
+- 최종 앱 소스 `4defb1a`(codex/brand-b-mobile-20261217, 심볼 74%·중심 글자높이 −3%·캐시 20261219-b4). 코드는 이 기록으로 바뀌지 않음.
+- 운영 반영: **Codex가 대표의 직접 지시('이렇게 배포해봐')로 수행** — 앱 `dpl_8cEffLmvoAUajgvberxR7QENEj2L` / https://modu-app-asskickers80s-projects.vercel.app 및 modu-app-seven.vercel.app (PC는 e4bc154 / dpl_FE4EGNPS4YCvyypd1VHiMtfrTdtT / https://modu-web.vercel.app). 이 세션은 배포하지 않았다.
+- Codex 확인 범위(이 세션이 재검증한 것 아님): 운영 별칭에서 18자산 byte 동일, 실제 빌드 브라우저 5화면·61로고·오류 0(HTTP API 차단 조건 — 실제 인증·자료 왕복 아님), 가입 이동 정상.
+- 주의: main(9eb9eab)·git-main 별칭은 이전 버전. **main으로 재배포하면 로고가 되돌아가므로 후보 이력을 유지**한다. main 병합은 대표님 별도 승인.
+- 운영 승인 대상은 현재 **임시 복원 글자 포함 74% 시안**이다. 원본 워드마크 벡터를 확보한 것이 아니다.
+- 미확인: 실기기, 소셜 크롤러 캐시, 실제 PC↔앱 왕복.
