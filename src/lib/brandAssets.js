@@ -1,4 +1,4 @@
-export const BRAND_ASSET_VERSION = '20261219-b3'
+export const BRAND_ASSET_VERSION = '20261219-b4'
 export const BRAND_WORDMARK_SOURCE = 'supplied-provisional-vector'
 export const BRAND_ASSETS = Object.freeze({
   symbol: Object.freeze({ width: 124, height: 126, file: 'modu-symbol' }),
