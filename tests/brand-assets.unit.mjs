@@ -70,8 +70,8 @@ test('메타·manifest 버전과 공유 이미지, 구형 자산·필터 부재'
   assert.doesNotMatch(renderer, /feColorMatrix|feComposite|<filter|modu-logo\.png|modu-loading\.gif|scaleX|scaleY/)
 })
 
-test('BRAND-REFINE-20261219 — 파생 8개는 원본과 첫 심볼 transform 한 곳만 다르고 심볼 80/85·중심 −3%(글자높이 비율)', () => {
-  assert.equal(BRAND_ASSET_VERSION, '20261219-b2')
+test('BRAND-REFINE-20261219 — 파생 8개는 원본과 첫 심볼 transform 한 곳만 다르고 심볼 77/85·중심 −3%(글자높이 비율)', () => {
+  assert.equal(BRAND_ASSET_VERSION, '20261219-b3')
   const num = '(-?[\\d.]+)'
   for (const variant of ['light', 'dark', 'sky-frame', 'dark-sky-frame']) {
     for (const shape of ['logo', 'stacked']) {
@@ -85,13 +85,13 @@ test('BRAND-REFINE-20261219 — 파생 8개는 원본과 첫 심볼 transform �
       assert.equal(master.replace(tm[0], tr[0]), refined, name + ' 차이는 transform 하나')
       const [, mx, my, ms] = tm.map(Number), [, rx, ry, rs] = tr.map(Number)
       if (shape === 'logo') {
-        assert.ok(Math.abs(rs / ms - 80 / 85) < 1e-9, '가로형 심볼 배율 80/85')
-        // 글자 전체 높이 100 기준: 심볼 높이 85→80, 중심 변화량/글자높이 = −0.03 (px 아닌 비율)
-        assert.ok(Math.abs(120 * ms - 85) < 1e-9 && Math.abs(120 * rs - 80) < 1e-9, '심볼 높이 85→80')
+        assert.ok(Math.abs(rs / ms - 77 / 85) < 1e-9, '가로형 심볼 배율 77/85')
+        // 글자 전체 높이 100 기준: 심볼 높이 85→77, 중심 변화량/글자높이 = −0.03 (px 아닌 비율)
+        assert.ok(Math.abs(120 * ms - 85) < 1e-9 && Math.abs(120 * rs - 77) < 1e-9, '심볼 높이 85→77')
         const delta = (ry + 60 * rs) - (my + 60 * ms)
         assert.ok(Math.abs(delta / 100 + 0.03) < 1e-9, '중심 −0.03 × 글자높이')
       } else {
-        assert.ok(Math.abs(rs / ms - 80 / 85) < 1e-9, '세로형 심볼 배율 80/85')
+        assert.ok(Math.abs(rs / ms - 77 / 85) < 1e-9, '세로형 심볼 배율 77/85')
         assert.ok(Math.abs((rx + 118 * rs / 2) - 91.5) < 1e-6, '세로형 가로 중앙 유지')
       }
     }

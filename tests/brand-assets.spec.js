@@ -73,7 +73,7 @@ for (const [cat, path, theme, shape] of ROLES) {
       await expect(home).toBeVisible()
       const logo = home.locator('img.modu-artwork')
       await expect(logo).toHaveAttribute('data-brand-theme', theme)
-      await expect(logo).toHaveAttribute('src', new RegExp(`/brand/b/${shape === 'symbol' ? '' : 'refined/'}modu-${shape}-${theme}\\.svg\\?v=20261219-b2`))
+      await expect(logo).toHaveAttribute('src', new RegExp(`/brand/b/${shape === 'symbol' ? '' : 'refined/'}modu-${shape}-${theme}\\.svg\\?v=20261219-b3`))
       const [o] = (await observe(page)).filter(l => l.src.includes('modu-' + shape))
       expect(Math.abs(o.ratio / VIEWBOX['modu-' + shape] - 1)).toBeLessThan(0.01)
       expect(o.left).toBeGreaterThanOrEqual(0); expect(o.right).toBeLessThanOrEqual(width)
@@ -110,7 +110,7 @@ test('로딩: 실제 pending 표시는 같은 SVG, 동작 줄이기에서는 애
 
 test('PWA·메타: manifest 아이콘 3종(any 2 + maskable 1)과 favicon·Apple·공유 이미지가 실제로 응답한다', async ({ page, request }) => {
   const html = readFileSync('index.html', 'utf8')
-  expect(html).toContain('/favicon.ico?v=20261219-b2')
+  expect(html).toContain('/favicon.ico?v=20261219-b3')
   const manifest = await (await request.get('/manifest.json')).json()
   expect(manifest.icons.map(i => i.purpose)).toEqual(['any', 'any', 'maskable'])
   for (const icon of manifest.icons) {

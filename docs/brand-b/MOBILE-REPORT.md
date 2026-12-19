@@ -31,6 +31,9 @@
 
 ## BRAND-REFINE-20261219 (모바일 반영)
 - 기준: PC 257d1a8 + 보정 / 앱 cc91415. 원본 14 SVG 불변(해시 검사 유지). `scripts/refine-brand-lockups.mjs`로 `public/brand/b/refined/` 파생 8개 생성(PC 전달본과 바이트 동일). 파생과 원본의 차이는 첫 심볼 transform 하나뿐.
-- 가로형 심볼 85→80%·중심 글자 전체높이 −3%(비율), 세로형 같은 80/85·글자높이 3% 상승, 글자·viewBox·컨테이너 동일. brandAssets resolver: lockup/stacked만 refined 경로, symbol은 원래 경로. 캐시 버전 20261219-b2.
+- (b3로 77% 갱신) 가로형 심볼 85→80%·중심 글자 전체높이 −3%(비율), 세로형 같은 80/85·글자높이 3% 상승, 글자·viewBox·컨테이너 동일. brandAssets resolver: lockup/stacked만 refined 경로, symbol은 원래 경로. 캐시 버전 20261219-b2.
 - gen-icons: 공유 이미지 입력만 refined. 기존 아이콘 11종+ICO bytes 재생성 후 동일 확인. 모바일 favicon 대상 경로(public/favicon-32.png)는 기존 유지.
 - 임시 복원 글자 승인 조건 유지. 운영/스토어/main/DB 미변경.
+
+## BRAND-REFINE-B3-20261219
+- 대표 요청으로 심볼만 80→77%(원본 대비 77/85)로 추가 축소. 중심 글자높이 −3%·글자 위치·15% 간격·viewBox·색·단독 아이콘 유지. 파생 8개와 공유 이미지 재생성, 캐시 20261219-b3. PC 94c5df5 스크립트 사용(PC 파생 8개와 cmp 동일).

@@ -64,7 +64,7 @@
 ## 로고 자산 (2026-12-17 B85 — BRAND-B-20261217)
 
 **원본은 제공 SVG 14개다** — `public/brand/b/` (해시 고정: `docs/brand-b/source-manifest.json`). 수정·재색칠·필터를 쓰지 않는다.
-글자와 함께 쓰는 가로형·세로형은 `public/brand/b/refined/` 보정본(심볼 80%·중심 글자높이 3% 위, `scripts/refine-brand-lockups.mjs`, BRAND-REFINE-20261219)을 쓰고 단독 심볼은 원본을 쓴다.
+글자와 함께 쓰는 가로형·세로형은 `public/brand/b/refined/` 보정본(심볼 77%·중심 글자높이 3% 위, `scripts/refine-brand-lockups.mjs`, BRAND-REFINE-20261219)을 쓰고 단독 심볼은 원본을 쓴다.
 심볼/가로형/세로형·light/dark 선택은 `src/lib/brandAssets.js` + `ModuArtwork`(`ModuMark`·`ModuLogo`·`BrandLogo`) 한 곳이다.
 앱 아이콘·favicon·Apple·PWA·공유 이미지는 `node scripts/gen-icons.mjs` 로 SVG에서 만든다.
 워드마크 글자는 제공된 **임시 복원 벡터**다 — 최종 운영 반영 전 글자 형태 승인이 필요하다.
