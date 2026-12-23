@@ -40,6 +40,13 @@ export const test = base.extend({
         await route.continue()
       }
     })
+    // Supabase Auth 읽기(/auth/v1/user 등)도 명시 mock이 없으면 실서버로 보내지 않는다 — 가짜 세션 토큰이 실제 Auth로 전송되는 것을 막는다.
+    // 위 쓰기 가드가 POST를 이미 막으므로 여기선 GET만 처리(LIFO: spec의 명시 mock이 우선). 응답은 가짜 토큰에 대한 실서버 응답과 같은 401.
+    await page.route(`${SUPABASE}/auth/v1/**`, route => {
+      if (route.request().method() !== 'GET') return route.fallback()
+      console.warn(`[AUTH-GUARD] supabase auth read blocked: ${route.request().url().split('?')[0]}`)
+      return route.fulfill({ status: 401, contentType: 'application/json', body: JSON.stringify({ code: 401, error_code: 'bad_jwt', msg: 'AUTH-GUARD: mock /auth/v1 in this spec.' }) })
+    })
     // 이벤트 로깅(events INSERT — logEvent 부수 기록, 화면 곳곳에서 발생) 기본 성공.
     // 쓰기 가드 400이 콘솔 에러로 남는 소음 제거. 이벤트 검증 테스트는 오버라이드(LIFO).
     await page.route(`${SUPABASE}/rest/v1/events*`, route =>

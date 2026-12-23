@@ -121,6 +121,7 @@ export default function A4SignUp() {
   const [confirmPw, setConfirmPw] = useState('')
   const [loading, setLoading]   = useState(false)
   const [error, setError]       = useState(null)
+  const [accountSwitchError, setAccountSwitchError] = useState(null) // 닫힌 이메일 영역과 무관하게 선택 프로필 영역에 표시
   const [sentTo, setSentTo]     = useState(null) // 메일 발송 완료 시 주소
 
   // ── 카카오 OAuth (직접 구현, Supabase 프로바이더 우회) ─────────────
@@ -300,8 +301,17 @@ export default function A4SignUp() {
         <p className="mt-1 text-t14 text-brand-muted">로그인하면 이 계정의 프로필을 확인해 연결합니다.</p>
         {auth?.user && <div className="mt-4 flex flex-wrap gap-3">
           <button type="button" className="rounded-xl bg-brand-ink px-4 py-3 text-white text-t14 font-semibold" onClick={() => { beginHomeRoleEntry(entryRole); navigate(homeRoleEntryHref(entryRole)) }}>현재 계정으로 계속</button>
-          <button type="button" className="text-t14 underline" onClick={async () => { await auth.signOut(); beginHomeRoleEntry(entryRole) }}>다른 계정으로 로그인</button>
+          <button type="button" className="text-t14 underline" onClick={async () => {
+            setAccountSwitchError(null)
+            try {
+              await auth.signOut()
+              const current = await supabase.auth.getSession()
+              if (current.error || current.data?.session) throw new Error('Sign-out not verified')
+              beginHomeRoleEntry(entryRole)
+            } catch { setAccountSwitchError('로그아웃을 확인하지 못했습니다. 다시 시도해 주세요.') }
+          }}>다른 계정으로 로그인</button>
         </div>}
+        {accountSwitchError && <p className="mt-3 text-t14 text-red-600" role="alert">{accountSwitchError}</p>}
       </section>}
 
       {/* 로그인 / 회원가입 탭 — 박스 없이 글자 + 밑줄 */}

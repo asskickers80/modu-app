@@ -53,3 +53,38 @@ test('late account A profile response cannot replace B after session changes',as
  await page.route(DB+'/rest/v1/profiles*',async r=>{const id=new URL(r.request().url()).searchParams.get('id');if(id==='eq.entry-user'){started();await wait;await r.fulfill({json:{category:'operating',nickname:'A-old',profile_data:{roles:['operating'],secret:'A-only'}}});returned();return}return r.fulfill({json:{category:'operating',nickname:'B-current',profile_data:{roles:['operating']}}})});
  await page.goto('/account/entry?profile=operating');await seen;m.state.user={...m.state.user,id:'account-B'};await page.evaluate(async()=>{const{ supabase }=await import('/src/lib/supabase.js');await supabase.auth.signInWithPassword({email:'b@example.test',password:'fixture-password'})});await expect(page).toHaveURL(/\/a7\/operating$/);release();await done;await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));const p=await page.evaluate(()=>JSON.parse(localStorage.getItem('modu_user_profile')));expect(p.name).toBe('B-current');expect(p.secret).toBeUndefined();expect(await page.evaluate(()=>localStorage.getItem('modu_profile_owner_id'))).toBe('account-B');expect(m.profileWrites()).toEqual([])
 })
+
+test('registration sign-out that cannot be verified never reaches first registration (A2) and writes nothing',async({page})=>{
+ const m=await mock(page,{missing:true});await seedSession(page,{id:'entry-user'});await page.goto('/account/entry?profile=seller');await expect(page.getByText('아직 프로필 등록이 완료되지 않았습니다.')).toBeVisible()
+ await page.evaluate(async()=>{const{supabase}=await import('/src/lib/supabase.js');supabase.auth.getSession=async()=>({data:{session:null},error:{message:'isolated getSession failure'}})})
+ await page.getByRole('button',{name:'프로필 등록',exact:true}).click();await expect.poll(()=>/\/(account\/entry|a4)\?/.test(page.url())).toBe(true);await page.waitForTimeout(1000);expect(new URL(page.url()).pathname).not.toBe('/a2');expect(await page.evaluate(k=>localStorage.getItem(k),KEY)).not.toBeNull();expect(m.profileWrites()).toEqual([])
+})
+test('registration still reaches A2 when sign-out is verified (no session, no error)',async({page})=>{
+ const m=await mock(page,{missing:true});await seedSession(page,{id:'entry-user'});await page.goto('/account/entry?profile=seller');await page.getByRole('button',{name:'프로필 등록',exact:true}).click();await expect(page).toHaveURL(/\/a2$/);expect(m.profileWrites()).toEqual([])
+})
+test('Naver home state with matching saved request keeps the hint through the callback; user cancel exchanges nothing and leaving to plain A4 releases the hint',async({page})=>{
+ const m=await mock(page);const calls=[];await page.route(/naver-auth|\/nid\/|\/napi\//,r=>{calls.push(r.request().url());return r.fulfill({status:500,json:{ok:false}})})
+ const state=btoa(encodeURIComponent(JSON.stringify({h:'landlord',nonce:'fixture'})))
+ await page.addInitScript(s=>{if(!sessionStorage.getItem('naver_oauth_state'))sessionStorage.setItem('naver_oauth_state',s)},state)
+ await page.goto('/auth/naver-callback?code=saved-ok&state='+encodeURIComponent(state));await expect.poll(()=>page.evaluate(k=>Boolean(localStorage.getItem(k)),KEY)).toBe(true);expect(m.identityWrites()).toEqual([])
+ const before=calls.length
+ await page.goto('/auth/naver-callback?error=access_denied&state=x');await expect(page.getByText('네이버 로그인을 취소했어요.')).toBeVisible();expect(calls.length).toBe(before);expect(m.identityWrites()).toEqual([])
+ await page.goto('/a4');await expect.poll(()=>page.evaluate(k=>localStorage.getItem(k),KEY)).toBeNull()
+})
+test('unmocked Supabase auth reads are blocked by the shared guard (fake token never reaches the real Auth)',async({page})=>{
+ await page.goto('/a2');const r=await page.evaluate(async url=>{const res=await fetch(url+'/auth/v1/user',{headers:{Authorization:'Bearer fake'}});return{status:res.status,body:await res.text()}},DB)
+ expect(r.status).toBe(401);expect(r.body).toContain('AUTH-GUARD')
+})
+
+test('"다른 계정으로 로그인": unverified sign-out shows a visible alert and does not start the home intent',async({page})=>{
+ const m=await mock(page);await seedSession(page,{id:'entry-user'});await page.goto('/a4?mode=login&profile=seller')
+ await expect(page.getByRole('button',{name:'다른 계정으로 로그인'})).toBeVisible()
+ await page.evaluate(async()=>{const{supabase}=await import('/src/lib/supabase.js');supabase.auth.getSession=async()=>({data:{session:null},error:{message:'isolated getSession failure'}})})
+ await page.getByRole('button',{name:'다른 계정으로 로그인'}).click()
+ await expect(page.getByRole('alert').filter({hasText:'로그아웃을 확인하지 못했습니다. 다시 시도해 주세요.'})).toBeVisible()
+ expect(await page.evaluate(k=>localStorage.getItem(k),KEY)).toBeNull();expect(m.identityWrites()).toEqual([])
+})
+test('"다른 계정으로 로그인": verified sign-out keeps the role intent for the next login',async({page})=>{
+ const m=await mock(page);await seedSession(page,{id:'entry-user'});await page.goto('/a4?mode=login&profile=seller');await page.getByRole('button',{name:'다른 계정으로 로그인'}).click()
+ await expect.poll(()=>page.evaluate(k=>Boolean(localStorage.getItem(k)),KEY)).toBe(true);await expect(page.getByRole('alert').filter({hasText:'로그아웃을 확인하지 못했습니다'})).toHaveCount(0);expect(m.identityWrites()).toEqual([])
+})

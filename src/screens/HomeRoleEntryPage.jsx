@@ -62,7 +62,7 @@ export default function HomeRoleEntryPage() {
       try {
         await auth.signOut()
         const current = await supabase.auth.getSession()
-        if (current.data?.session) throw new Error('Session still active')
+        if (current.error || current.data?.session) throw new Error('Session still active or unverified')
       } catch { leaving.current = false; setState({ kind: 'error' }); return }
       navigate('/a2') // First registration must use the existing insert-capable signup path.
     } else navigate('/a2?multiprofile=1')
