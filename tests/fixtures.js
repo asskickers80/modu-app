@@ -21,6 +21,13 @@ export const test = base.extend({
       status: 503, contentType: 'application/json',
       body: JSON.stringify({ ok: false, version: 1, error: { code: 'TEST_API_GUARD', message: 'Explicit API mock required' } }),
     }))
+    // 소셜 로그인 토큰 교환·프로필 조회 기본 차단 — 실제 카카오/네이버로 나가지 않는다(HOME-ROLE-ENTRY 점검).
+    // 콜백을 검사하는 spec은 해당 엔드포인트를 명시 mock한다(LIFO로 이 가드보다 먼저 처리). 화면 이동(navigation)은 막지 않는다.
+    await page.route(/\/api\/(kakao|naver)-auth|\/(kauth|kapi|nid|napi)\/|\/\/(kauth|kapi)\.kakao\.com\/|\/\/openapi\.naver\.com\//, route => {
+      if (route.request().isNavigationRequest()) return route.fallback()
+      console.warn(`[AUTH-GUARD] provider request blocked: ${route.request().method()} ${route.request().url()}`)
+      return route.fulfill({ status: 599, contentType: 'application/json', body: JSON.stringify({ error: 'AUTH-GUARD: mock the provider endpoint in this spec.' }) })
+    })
     await page.route(`${SUPABASE}/**`, async route => {
       if (['POST', 'PATCH', 'DELETE'].includes(route.request().method())) {
         console.warn(`[DB-GUARD] ${route.request().method()} blocked: ${route.request().url()}`)
