@@ -1,3 +1,4 @@
+import { beginHomeRoleEntry, homeRoleFromOAuthState, homeRoleDestination, homeRoleLoginHref, readHomeRoleEntry } from '../lib/homeRoleEntry'
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
@@ -15,7 +16,8 @@ export default function AuthNaverCallbackPage() {
   const [existingAccount, setExistingAccount] = useState(null) // { userId, nickname, naverId }
 
   // 활성 프로필 대시보드 — 콜백 재방문(뒤로가기 등) 시 갇히지 않고 앱으로 돌려보낼 목적지
-  const homeDest = () => DEST_MAP[getProfile().category] ?? '/a7/browsing'
+  const homeDest = () => homeRoleDestination(DEST_MAP[getProfile().category] ?? '/a7/browsing')
+  const loginHref = () => readHomeRoleEntry() ? homeRoleLoginHref(readHomeRoleEntry()) : '/a4'
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search)
@@ -30,6 +32,16 @@ export default function AuthNaverCallbackPage() {
     // CSRF 방지 — 시작할 때 만든 state와 일치해야 함
     const savedState = sessionStorage.getItem('naver_oauth_state')
     if (savedState && state !== savedState) { setError('요청 검증에 실패했어요. 다시 시도해 주세요.'); return }
+    const requestedHomeRole = homeRoleFromOAuthState(state)
+    if (requestedHomeRole && !savedState) {
+      beginHomeRoleEntry(requestedHomeRole)
+      setError('로그인 요청을 확인할 수 없습니다. 다시 로그인해 주세요.')
+      return // A lost home-login context must not fall through to legacy profile writes.
+    }
+    if (savedState === state && state && sessionStorage.getItem('naver_code_used') !== code) {
+      const hint = homeRoleFromOAuthState(state)
+      if (hint) beginHomeRoleEntry(hint)
+    }
     // Strict Mode 이중 실행 방지 — 마킹은 동기(비동기로 밀면 이중 마운트 2회 실행)
     if (sessionStorage.getItem('naver_code_used') === code) {
       // Strict 이중 마운트(같은 페이지 로드)면 1차가 처리 중 — 건드리지 않는다.
@@ -37,7 +49,7 @@ export default function AuthNaverCallbackPage() {
       if (window.__naverCbInFlight) return
       supabase.auth.getSession().then(({ data: { session } }) => {
         // 세션 있으면 앱으로, 없으면 로그인 화면으로 — 어느 쪽이든 스피너에 갇히지 않는다
-        navigate(session?.user ? homeDest() : '/a4', { replace: true })
+        navigate(session?.user ? homeDest() : loginHref(), { replace: true })
         installAuthBackFloor()
       })
       return
@@ -58,7 +70,7 @@ export default function AuthNaverCallbackPage() {
     const onShow = e => {
       if (!e.persisted) return
       supabase.auth.getSession().then(({ data: { session } }) => {
-        navigate(session?.user ? homeDest() : '/a4', { replace: true })
+        navigate(session?.user ? homeDest() : loginHref(), { replace: true })
         installAuthBackFloor()
       })
     }
@@ -204,7 +216,7 @@ export default function AuthNaverCallbackPage() {
         <span className="text-[40px]">😅</span>
         <p className="text-t15 font-bold text-gray-700 text-center">{error}</p>
         <button
-          onClick={() => { navigate('/a4', { replace: true }); installAuthBackFloor() }}
+          onClick={() => { navigate(loginHref(), { replace: true }); installAuthBackFloor() }}
           className="mt-2 px-6 py-3 rounded-2xl text-t14 font-bold text-white"
           style={{ backgroundColor: NAVY }}>
           다시 시도

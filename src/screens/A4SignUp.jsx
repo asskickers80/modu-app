@@ -1,4 +1,6 @@
-import { useState } from 'react'
+import { useAuth } from '../contexts/AuthContext'
+import { beginHomeRoleEntry, clearHomeRoleEntry, homeEntryRole, homeRoleEntryHref } from '../lib/homeRoleEntry'
+import { useEffect, useState } from 'react'
 import { OPTIONAL, CONSENT_LABEL, CONSENT_DESC } from '../lib/consents'
 import { useNavigate, useLocation, useSearchParams } from 'react-router-dom'
 import { saveProfile, addProfile, CATEGORY_CONFIG, registerPendingRoles } from '../lib/userProfile'
@@ -71,6 +73,15 @@ export default function A4SignUp() {
   const [searchParams] = useSearchParams()
   const profile = location.state || {}
   const category = profile.category ?? 'seller'
+  const entryRole = homeEntryRole(searchParams.get('profile'))
+  const auth = useAuth()
+  useEffect(() => {
+    if (entryRole) beginHomeRoleEntry(entryRole)
+    else clearHomeRoleEntry()
+    const cancelBack = () => { if (window.location.pathname !== '/a4') clearHomeRoleEntry() }
+    window.addEventListener('popstate', cancelBack)
+    return () => window.removeEventListener('popstate', cancelBack)
+  }, [entryRole])
 
   // 온보딩을 거쳐 왔으면(답변 보유) 로그인 후 병합할 수 있게 보관.
   // 기존 회원이 재온보딩한 경우에도 새 답변이 버려지지 않는다 (lib/auth.js finishLogin에서 소비).
@@ -89,14 +100,16 @@ export default function A4SignUp() {
   const stashOnboardingAnswers = () => {
     // 가입/로그인 의도 보관 — 회원가입 탭에서 기존 계정이 감지되면 콜백에서 확인 화면을 띄운다
     localStorage.setItem('modu_auth_intent', isLoginMode ? 'login' : 'signup')
+    if (entryRole) { beginHomeRoleEntry(entryRole); return }
     if (profile.category) localStorage.setItem('modu_onboarding_answers', JSON.stringify(profile))
     else localStorage.removeItem('modu_onboarding_answers')
   }
 
   // 로그인 / 회원가입 탭 — 온보딩 경유(신규 전제)는 회원가입, A2 로그인 지름길(mode=login)은 로그인
-  const [authTab, setAuthTab] = useState(searchParams.get('mode') === 'login' ? 'login' : 'signup')
+  const [authTab, setAuthTab] = useState(entryRole || searchParams.get('mode') === 'login' ? 'login' : 'signup')
   const isLoginMode = authTab === 'login'
   const switchTab = (tab) => {
+    if (entryRole && tab === 'signup') { clearHomeRoleEntry(); navigate('/a2'); return }
     setAuthTab(tab)
     setEmailMode(null); setError(null); setPassword(''); setConfirmPw('')
   }
@@ -112,16 +125,19 @@ export default function A4SignUp() {
 
   // ── 카카오 OAuth (직접 구현, Supabase 프로바이더 우회) ─────────────
   const handleKakaoLogin = () => {
+    if (entryRole && !KAKAO_REST_KEY) { setError('카카오 로그인 연결을 확인해 주세요. 이메일로 로그인할 수 있습니다.'); return }
     setKakaoLoading(true)
     stashOnboardingAnswers()
-    localStorage.setItem('modu_pending_category', category)
-    saveProfile({ ...profile, category })
+    if (!entryRole) {
+      localStorage.setItem('modu_pending_category', category)
+      saveProfile({ ...profile, category })
+    }
     // 카카오 왕복은 실기기에서 인앱 브라우저/다른 컨텍스트/캐노니컬-오리진 복귀로 떨어질 수 있어
     // localStorage가 콜백 컨텍스트로 승계되지 않는다 → 선택 역할이 유실됨(seller만 남는 버그).
     // 병합에 필요한 정보(역할·카테고리·의도·온보딩답변)를 OAuth state에 실어 URL로 왕복시킨다.
     let pendingRoles = []
     try { pendingRoles = JSON.parse(localStorage.getItem('modu_pending_roles') || '[]') } catch (_) {}
-    const statePayload = { r: pendingRoles, c: category, i: isLoginMode ? 'login' : 'signup', o: profile.category ? profile : null }
+    const statePayload = entryRole ? { h: entryRole, i: 'login' } : { r: pendingRoles, c: category, i: isLoginMode ? 'login' : 'signup', o: profile.category ? profile : null }
     const state = encodeURIComponent(btoa(encodeURIComponent(JSON.stringify(statePayload))))
     // 등록된 정식 주소로 고정 — 배포별 고유 주소에서 시작해도 KOE006이 나지 않게
     const redirectUri = encodeURIComponent(KAKAO_REDIRECT_URI)
@@ -138,12 +154,16 @@ export default function A4SignUp() {
 
   // ── 네이버 — 승인 후 구현 예정 ────────────────────────────────────
   const handleNaverLogin = () => {
+    if (entryRole && !NAVER_CLIENT_ID) { setError('네이버 로그인 연결을 확인해 주세요. 이메일로 로그인할 수 있습니다.'); return }
     // 실 OAuth — 네이버 키가 설정된 환경(프로덕션)에서만. 미설정(로컬·테스트)이면 아래 더미 통과 유지
     if (NAVER_CLIENT_ID) {
       stashOnboardingAnswers()
-      localStorage.setItem('modu_pending_category', category)
-      saveProfile({ ...profile, category })
-      const state = (crypto.randomUUID?.() ?? String(Date.now() + Math.random()))
+      if (!entryRole) {
+        localStorage.setItem('modu_pending_category', category)
+        saveProfile({ ...profile, category })
+      }
+      const nonce = (crypto.randomUUID?.() ?? String(Date.now() + Math.random()))
+      const state = entryRole ? btoa(encodeURIComponent(JSON.stringify({ nonce, h: entryRole }))) : nonce
       sessionStorage.setItem('naver_oauth_state', state)
       // replace — 인증 URL 히스토리 잔류 금지(카카오와 동일, auth-loop-fix)
       window.location.replace(
@@ -169,7 +189,7 @@ export default function A4SignUp() {
 
   // ── 이메일 공통: 로그인 성공 후 프로필 처리 ───────────────────────
   async function afterEmailLogin(user) {
-    await finishLogin({ user, navigate, category, extraProfileFields: { provider: 'email' } })
+    await finishLogin({ user, navigate, category, roleEntry: entryRole, extraProfileFields: { provider: 'email' } })
   }
 
   // ── 이메일 가입 ─────────────────────────────────────────────────
@@ -261,7 +281,7 @@ export default function A4SignUp() {
   return (
     <div className="flex flex-col min-h-screen px-5 pt-14 pb-8" style={{ background: 'linear-gradient(180deg, #9FD4FA 0%, #DFF1FE 30%, #F2F9FF 100%)' }}>
       {/* 뒤로가기 */}
-      <button onClick={() => navigate(-1)} className="mb-8 flex items-center gap-1 text-t14" style={{ color: 'rgba(18,58,99,0.6)' }}>
+      <button onClick={() => { if (entryRole) clearHomeRoleEntry(); navigate(-1) }} className="mb-8 flex items-center gap-1 text-t14" style={{ color: 'rgba(18,58,99,0.6)' }}>
         <BackArrow /> 이전
       </button>
 
@@ -274,6 +294,15 @@ export default function A4SignUp() {
           {isLoginMode ? '로그인해 주세요' : '회원가입하고 시작해요'}
         </h1>
       </div>
+
+      {entryRole && <section className="mb-6 rounded-xl border border-white/70 bg-white/70 p-4" aria-label="선택한 프로필">
+        <p className="text-t16 font-bold text-brand-ink">{CATEGORY_CONFIG[entryRole].label} 마이페이지</p>
+        <p className="mt-1 text-t14 text-brand-muted">로그인하면 이 계정의 프로필을 확인해 연결합니다.</p>
+        {auth?.user && <div className="mt-4 flex flex-wrap gap-3">
+          <button type="button" className="rounded-xl bg-brand-ink px-4 py-3 text-white text-t14 font-semibold" onClick={() => { beginHomeRoleEntry(entryRole); navigate(homeRoleEntryHref(entryRole)) }}>현재 계정으로 계속</button>
+          <button type="button" className="text-t14 underline" onClick={async () => { await auth.signOut(); beginHomeRoleEntry(entryRole) }}>다른 계정으로 로그인</button>
+        </div>}
+      </section>}
 
       {/* 로그인 / 회원가입 탭 — 박스 없이 글자 + 밑줄 */}
       <div className="flex gap-6 mb-7">

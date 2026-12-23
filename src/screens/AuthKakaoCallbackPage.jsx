@@ -1,3 +1,4 @@
+import { beginHomeRoleEntry, homeRoleFromOAuthState, homeRoleDestination, homeRoleLoginHref, readHomeRoleEntry } from '../lib/homeRoleEntry'
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
@@ -17,10 +18,15 @@ export default function AuthKakaoCallbackPage() {
   const [existingAccount, setExistingAccount] = useState(null) // { userId, nickname, kakaoId }
 
   // 활성 프로필 대시보드 — 콜백 재방문(뒤로가기 등) 시 갇히지 않고 앱으로 돌려보낼 목적지
-  const homeDest = () => DEST_MAP[getProfile().category] ?? '/a7/browsing'
+  const homeDest = () => homeRoleDestination(DEST_MAP[getProfile().category] ?? '/a7/browsing')
+  const loginHref = () => readHomeRoleEntry() ? homeRoleLoginHref(readHomeRoleEntry()) : '/a4'
 
   useEffect(() => {
     const code = new URLSearchParams(window.location.search).get('code')
+    if (code && sessionStorage.getItem('kakao_code_used') !== code) {
+      const hint = homeRoleFromOAuthState(new URLSearchParams(window.location.search).get('state'))
+      if (hint) beginHomeRoleEntry(hint)
+    }
     if (!code) { setError('인증 코드가 없습니다.'); return }
     // React Strict Mode 이중 실행 방지 — 마킹은 반드시 동기(비동기로 밀면 이중 마운트가 둘 다 통과해 2회 실행됨)
     if (sessionStorage.getItem('kakao_code_used') === code) {
@@ -30,7 +36,7 @@ export default function AuthKakaoCallbackPage() {
       if (window.__kakaoCbInFlight) return
       supabase.auth.getSession().then(({ data: { session } }) => {
         // 세션 있으면 앱으로, 없으면 로그인 화면으로 — 어느 쪽이든 스피너에 갇히지 않는다
-        navigate(session?.user ? homeDest() : '/a4', { replace: true })
+        navigate(session?.user ? homeDest() : loginHref(), { replace: true })
         installAuthBackFloor()
       })
       return
@@ -52,7 +58,7 @@ export default function AuthKakaoCallbackPage() {
     const onShow = e => {
       if (!e.persisted) return
       supabase.auth.getSession().then(({ data: { session } }) => {
-        navigate(session?.user ? homeDest() : '/a4', { replace: true })
+        navigate(session?.user ? homeDest() : loginHref(), { replace: true })
         installAuthBackFloor()
       })
     }
@@ -104,6 +110,8 @@ export default function AuthKakaoCallbackPage() {
     if (!raw) return
     try {
       const s = JSON.parse(decodeURIComponent(atob(raw)))
+      const homeHint = homeRoleFromOAuthState(raw)
+      if (homeHint) { beginHomeRoleEntry(homeHint); localStorage.setItem('modu_auth_intent', 'login'); return }
       if (Array.isArray(s.r) && s.r.length) {
         let existing = []
         try { existing = JSON.parse(localStorage.getItem('modu_pending_roles') || '[]') } catch (_) {}
@@ -220,7 +228,7 @@ export default function AuthKakaoCallbackPage() {
         <span className="text-[40px]">😅</span>
         <p className="text-t15 font-bold text-gray-700 text-center">{error}</p>
         <button
-          onClick={() => { navigate('/a4', { replace: true }); installAuthBackFloor() }}
+          onClick={() => { navigate(loginHref(), { replace: true }); installAuthBackFloor() }}
           className="mt-2 px-6 py-3 rounded-2xl text-t14 font-bold text-white"
           style={{ backgroundColor: NAVY }}>
           다시 시도

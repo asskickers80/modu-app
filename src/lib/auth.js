@@ -1,3 +1,4 @@
+import { homeEntryRole, readHomeRoleEntry, homeRoleEntryHref } from './homeRoleEntry'
 import { supabase, getDeviceId } from './supabase'
 import { saveConsents, REQUIRED, OPTIONAL } from './consents'
 import { promoteLocalDraftOnLogin } from './listingDraft'
@@ -53,7 +54,13 @@ function recordConsentsOnLogin() {
   saveConsents(types)
 }
 
-export async function finishLogin({ user, navigate, category, extraProfileFields = {} }) {
+export async function finishLogin({ user, navigate, category, extraProfileFields = {}, roleEntry = null }) {
+  const homeRole = homeEntryRole(roleEntry) || readHomeRoleEntry()
+  if (homeRole) {
+    localStorage.removeItem('modu_auth_intent')
+    navigate(homeRoleEntryHref(homeRole), { replace: true })
+    return // The home-entry page reads the current account; no legacy merge or role writes.
+  }
   // 가입/로그인 의도 플래그 정리 — 소셜 콜백은 이미 소비했고, 이메일·개발용 경로는 여기서 지운다
   localStorage.removeItem('modu_auth_intent')
   // 동의 기록 — 필수(약관·개인정보) + 가입 화면에서 체크한 선택 동의.

@@ -1,3 +1,4 @@
+import { clearHomeRoleEntry } from '../lib/homeRoleEntry'
 import { createContext, useContext, useState, useEffect } from 'react'
 import { supabase } from '../lib/supabase'
 
@@ -26,6 +27,8 @@ export function AuthProvider({ children }) {
 
   const signOut = async () => {
     await supabase.auth.signOut()
+    clearHomeRoleEntry()
+    localStorage.removeItem('modu_profile_owner_id')
     // 로컬 완전 초기화 — 로그아웃 후 잔재가 다음 온보딩·로그인과 섞이지 않도록.
     // 계정 데이터는 서버(profiles·user_metadata)에 있으므로 재로그인 시 그대로 복원된다.
     localStorage.removeItem('modu_device_id')

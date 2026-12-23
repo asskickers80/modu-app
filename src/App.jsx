@@ -13,6 +13,7 @@ import A3LandlordQuestions from './screens/A3LandlordQuestions'
 import A3StartupQuestions from './screens/A3StartupQuestions'
 import A3OperatingQuestions from './screens/A3OperatingQuestions'
 import A4SignUp from './screens/A4SignUp'
+import HomeRoleEntryPage from './screens/HomeRoleEntryPage'
 import A7SellerDashboard from './screens/A7SellerDashboard'
 import A7LandlordDashboard from './screens/A7LandlordDashboard'
 import A7StartupFeed from './screens/A7StartupFeed'
@@ -109,6 +110,7 @@ function App() {
             <Route path="/a3/startup" element={<A3StartupQuestions />} />
             <Route path="/a3/operating" element={<A3OperatingQuestions />} />
             <Route path="/a4" element={<A4SignUp />} />
+            <Route path="/account/entry" element={<HomeRoleEntryPage />} />
             <Route path="/a7/seller" element={<A7SellerDashboard />} />
             <Route path="/a7/landlord" element={<A7LandlordDashboard />} />
             <Route path="/a7/startup" element={<A7StartupFeed />} />
