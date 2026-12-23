@@ -1,4 +1,6 @@
+import { useEffect } from 'react'
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom'
+import { clearHomeRoleEntry } from './lib/homeRoleEntry'
 import { AuthProvider } from './contexts/AuthContext'
 import { initAuthBackGuard } from './lib/authBackGuard'
 import { getProfile, CATEGORY_CONFIG } from './lib/userProfile'
@@ -76,8 +78,18 @@ import E1pStep5 from './screens/e1p/E1pStep5'
 
 // 앱 공통 틀 — 역할(카테고리)별로 페이지 배경에 주색 4% 틴트를 깐다.
 // useLocation 구독으로 라우트가 바뀔 때마다 프로필을 다시 읽음 (온보딩 완료·프로필 전환 반영)
+// 홈 역할 로그인 의도(hint)는 로그인/확인/OAuth 콜백 경로에서만 유효 — 그 밖의 화면(전체 문서 이동·뒤로가기·bfcache 복귀 포함)에 닿으면 해제.
+const HOME_ENTRY_PATHS = ['/a4', '/account/entry', '/auth/callback', '/auth/kakao-callback', '/auth/naver-callback']
+function clearCanceledEntry() {
+  if (!HOME_ENTRY_PATHS.includes(window.location.pathname)) clearHomeRoleEntry()
+}
 function AppFrame({ children }) {
-  useLocation()
+  const location = useLocation()
+  useEffect(() => {
+    clearCanceledEntry()
+    window.addEventListener('pageshow', clearCanceledEntry)
+    return () => window.removeEventListener('pageshow', clearCanceledEntry)
+  }, [location.pathname])
   const category = getProfile().category
   const pageBg = CATEGORY_CONFIG[category]?.pageBg ?? '#ffffff'
   return (

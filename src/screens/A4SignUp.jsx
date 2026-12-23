@@ -80,7 +80,13 @@ export default function A4SignUp() {
     else clearHomeRoleEntry()
     const cancelBack = () => { if (window.location.pathname !== '/a4') clearHomeRoleEntry() }
     window.addEventListener('popstate', cancelBack)
-    return () => window.removeEventListener('popstate', cancelBack)
+    return () => {
+      window.removeEventListener('popstate', cancelBack)
+      // React Router가 같은 popstate에서 먼저 unmount하면 cancelBack이 호출되지 않을 수 있다 — 홈 복귀는 cleanup에서 보장한다.
+      // 확인 화면(/account/entry)으로 가는 정상 이동만 hint를 유지하고, 그 밖의 이탈(홈 '/', 이전 화면 /a2 등)은 모두 해제한다.
+      const here = window.location.pathname
+      if (here !== '/a4' && !here.startsWith('/account/entry')) clearHomeRoleEntry()
+    }
   }, [entryRole])
 
   // 온보딩을 거쳐 왔으면(답변 보유) 로그인 후 병합할 수 있게 보관.

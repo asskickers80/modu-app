@@ -88,3 +88,14 @@ test('"다른 계정으로 로그인": verified sign-out keeps the role intent f
  const m=await mock(page);await seedSession(page,{id:'entry-user'});await page.goto('/a4?mode=login&profile=seller');await page.getByRole('button',{name:'다른 계정으로 로그인'}).click()
  await expect.poll(()=>page.evaluate(k=>Boolean(localStorage.getItem(k)),KEY)).toBe(true);await expect(page.getByRole('alert').filter({hasText:'로그아웃을 확인하지 못했습니다'})).toHaveCount(0);expect(m.identityWrites()).toEqual([])
 })
+
+test('in-app back from the role login screen (same document) releases the home intent',async({page})=>{
+ await mock(page);await page.goto('/a2');await page.evaluate(()=>{history.pushState({},'','/a4?mode=login&profile=seller');dispatchEvent(new PopStateEvent('popstate'))});await expect.poll(()=>page.evaluate(k=>Boolean(localStorage.getItem(k)),KEY)).toBe(true)
+ await page.goBack();await expect(page).toHaveURL(/\/a2$/);await expect.poll(()=>page.evaluate(k=>localStorage.getItem(k),KEY)).toBeNull()
+})
+
+test('full-document back to A2 and leaving to another page also release the home intent',async({page})=>{
+ await mock(page);await page.goto('/a2');await page.goto('/a4?mode=login&profile=seller');await expect.poll(()=>page.evaluate(k=>Boolean(localStorage.getItem(k)),KEY)).toBe(true)
+ await page.goBack();await expect(page).toHaveURL(/\/a2$/);await expect.poll(()=>page.evaluate(k=>localStorage.getItem(k),KEY)).toBeNull()
+ await page.goto('/a4?mode=login&profile=landlord');await expect.poll(()=>page.evaluate(k=>Boolean(localStorage.getItem(k)),KEY)).toBe(true);await page.goto('/a2');await expect.poll(()=>page.evaluate(k=>localStorage.getItem(k),KEY)).toBeNull()
+})
